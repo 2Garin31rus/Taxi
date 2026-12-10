@@ -9,8 +9,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unpack project
-        run: unzip -q project.zip -d app
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -18,12 +16,251 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - name: Install
+      - name: Create project files
+        run: |
+          mkdir -p app/www
+          cat > app/package.json <<'EOF'
+          {"name":"taxi-income","version":"1.0.0","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}
+          EOF
+          cat > app/capacitor.config.json <<'EOF'
+          {"appId":"app.taxi.income","appName":"Такси доход","webDir":"www"}
+          EOF
+          cat > app/www/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="ru">
+          <head>
+          <meta charset="utf-8">
+          <title>Такси: реальный доход</title>
+          <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+          <meta name="theme-color" content="#161615">
+          <link rel="icon" href="icon-192.png">
+          <style>
+          :root{--bg:#f6f5f1;--cd:#fff;--tx:#1c1c1a;--mu:#6b6a64;--ac:#d9a400;--ok:#1b8a4b;--bad:#c0392b;--bd:#e4e2da}
+          @media (prefers-color-scheme:dark){:root{--bg:#161615;--cd:#222220;--tx:#f1efe8;--mu:#a09e95;--ac:#f2c230;--ok:#4cc27d;--bad:#ff7a6b;--bd:#35342f}}
+          *{box-sizing:border-box}
+          html,body{margin:0;height:100%}
+          body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;padding-top:max(env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px))}
+          #v{max-width:520px;margin:0 auto;padding:14px 14px 90px}
+          .c{background:var(--cd);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+          h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mu);margin:0 0 10px}
+          .big{text-align:center}.big .n{font-size:40px;font-weight:700}
+          .mu{color:var(--mu);font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}
+          .g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+          .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+          label{display:block;font-size:13px;color:var(--mu)}
+          input{width:100%;margin-top:4px;padding:12px;font-size:17px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
+          .b{display:block;width:100%;padding:14px;margin-top:10px;border:0;border-radius:12px;background:var(--ac);color:#111;font-size:17px;font-weight:600;text-align:center}
+          .b.s{background:var(--bg);color:var(--tx);border:1px solid var(--bd);font-weight:400}
+          .r{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--bd)}
+          .r:last-child{border:0}
+          .pb{height:10px;border-radius:5px;background:var(--bd);overflow:hidden;margin:8px 0}
+          .pb i{display:block;height:100%;background:var(--ok)}
+          .x{border:0;background:none;color:var(--mu);font-size:18px;padding:4px 8px}
+          nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--cd);border-top:1px solid var(--bd);padding-bottom:max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px))}
+          nav button{flex:1;padding:12px 0;border:0;background:none;color:var(--mu);font-size:13px}
+          nav button.on{color:var(--ac);font-weight:700}
+          nav span{display:block;font-size:20px}
+          input[type=file]{display:none}
+          </style>
+          </head>
+          <body>
+          <div id="v"></div>
+          <nav id="nav"></nav>
+          <script>
+          var K="taxi2",S=null,tab=0,pend=-1,meta=null;
+          try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
+          S=S||{};S.set=Object.assign({com:10,tax:4,cons:8,fuel:60,rent:0,wear:3,goal:5000},S.set||{});S.o=S.o||[];S.ss=S.ss||null;
+          function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
+          function $(i){return document.getElementById(i)}
+          function f(n){return Math.round(n).toLocaleString("ru-RU")+" ₽"}
+          function p2(n){return String(n).padStart(2,"0")}
+          function day(t){var d=new Date(t);return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())}
+          function esc(x){return String(x==null?"":x).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+          function calc(o){var s=S.set,c=(o.com!=null?o.com:o.sum*s.com/100),t=Math.max(0,o.sum-c)*s.tax/100,fu=o.km*s.cons/100*s.fuel,w=o.km*s.wear,d=o.ded||0;return{c:c,t:t,fu:fu,w:w,d:d,net:o.sum-c-t-fu-w-d}}
+          function stats(list){var a={n:list.length,sum:0,net:0,c:0,t:0,fu:0,w:0,d:0,km:0,r:0};
+           list.forEach(function(o){var k=calc(o);a.sum+=o.sum;a.km+=o.km;a.net+=k.net;a.c+=k.c;a.t+=k.t;a.fu+=k.fu;a.w+=k.w;a.d+=k.d});
+           return a}
+          function dayList(ds){return S.o.filter(function(x){return day(x.t)===ds})}
+          function dayStats(ds){var a=stats(dayList(ds));if(a.n){a.r=S.set.rent;a.net-=a.r}return a}
+          function row(l,v,cl){return '<div class="r"><span>'+l+'</span><span class="'+(cl||"")+'">'+v+'</span></div>'}
+
+          function render(){
+           var h="";meta=meta||null;
+           if(tab==0)h=vShift();else if(tab==1)h=vOrders();else if(tab==2)h=vHist();else h=vSet();
+           $("v").innerHTML=h;
+           $("nav").innerHTML=["🚕|Смена","📋|Заказы","📊|История","⚙️|Настройки"].map(function(x,i){var p=x.split("|");return '<button class="'+(i==tab?"on":"")+'" onclick="go('+i+')"><span>'+p[0]+'</span>'+p[1]+'</button>'}).join("");
+           tick();showMeta();
+          }
+          function showMeta(){var e=$("mt");if(!e||!meta)return;var a=[];if(meta.tariff)a.push(meta.tariff);if(meta.pay)a.push(meta.pay);if(meta.t)a.push(fd(meta.t));if(meta.id)a.push("№"+meta.id);
+           e.innerHTML=esc(a.join(" · "))+(meta.from||meta.to?"<br>"+esc(meta.from||"?")+" → "+esc(meta.to||"?"):"")}
+          function fd(t){var d=new Date(t);return p2(d.getDate())+"."+p2(d.getMonth()+1)+" "+p2(d.getHours())+":"+p2(d.getMinutes())}
+          function go(i){tab=i;pend=-1;render()}
+
+          function vShift(){
+           var d=dayStats(day(Date.now())),g=S.set.goal,left=Math.max(0,g-d.net),pc=g>0?Math.min(100,Math.max(0,d.net/g*100)):0;
+           return '<div class="c big"><div class="mu">Чистыми сегодня</div><div class="n '+(d.net>=0?"ok":"bad")+'">'+f(d.net)+'</div>'
+           +'<div class="pb"><i style="width:'+pc+'%"></i></div><div class="mu">'+(left>0?'До цели '+f(g)+' осталось '+f(left):'Цель '+f(g)+' выполнена 🎉')+'</div></div>'
+           +'<div class="c"><div id="tm" class="mu" style="margin-bottom:6px"></div><button class="b s" style="margin:0" onclick="shift()">'+(S.ss?'Закончить смену':'Начать смену')+'</button></div>'
+           +'<div class="c"><h2>Новый заказ</h2><div class="g"><label>Сумма, ₽<input id="s" type="number" inputmode="decimal"></label><label>Км<input id="k" type="number" inputmode="decimal"></label><label>Минут<input id="m" type="number" inputmode="decimal"></label></div>'
+           +'<div class="g2" style="margin-top:8px"><label>Комиссия, ₽ (пусто = по %)<input id="cm" type="number" inputmode="decimal"></label><label>Автоплатежи, ₽<input id="dd" type="number" inputmode="decimal"></label></div><div id="mt" class="mu" style="margin-top:8px"></div>'
+           +'<button class="b" onclick="add()">Добавить заказ</button>'
+           +'<label class="b s" style="color:var(--tx);font-size:16px">📷 Из скриншота (можно несколько)<input type="file" accept="image/*" multiple onchange="ocr(this.files)"></label><div id="oc" class="mu" style="margin-top:8px"></div></div>'
+           +'<div class="c"><h2>Расходы сегодня</h2>'+row("Выручка",f(d.sum))+row("Комиссия","−"+f(d.c))+row("Налог","−"+f(d.t))+row("Бензин","−"+f(d.fu))+row("Износ и ТО","−"+f(d.w))+(d.d?row("Автоплатежи","−"+f(d.d)):"")+row("Аренда авто","−"+f(d.r))+'</div>';
+          }
+          function shift(){if(S.ss){S.ss=null}else{S.ss=Date.now()}save();render()}
+          function tick(){var e=$("tm");if(!e)return;if(!S.ss){e.textContent="Смена не начата";return}
+           var m=Math.floor((Date.now()-S.ss)/60000),d=dayStats(day(Date.now()));
+           e.textContent="Смена идёт "+Math.floor(m/60)+" ч "+m%60+" мин"+(m>5?" · "+f(d.net/(m/60))+"/час":"")}
+          setInterval(tick,30000);
+          function num(i){var x=parseFloat(String($(i).value).replace(",","."));return isFinite(x)?x:0}
+          function add(){var s=num("s");if(s<=0){$("oc").textContent="Введите сумму заказа";return}
+           var t=meta&&meta.t?meta.t:Date.now(),cr=String($("cm").value).trim();
+           if(meta&&S.o.some(function(x){return meta.id?x.id===meta.id:Math.abs(x.t-t)<60000&&x.sum===s})){$("oc").textContent="Такой заказ уже добавлен";return}
+           var o={t:t,sum:s,km:num("k"),min:num("m"),com:cr===""?null:num("cm"),ded:num("dd")};
+           if(meta){o.id=meta.id||"";o.tariff=meta.tariff||"";o.pay=meta.pay||"";o.from=meta.from||"";o.to=meta.to||""}
+           S.o.push(o);S.o.sort(function(a,b){return a.t-b.t});meta=null;save();render()}
+
+          function vOrders(){
+           var l=S.o.slice().reverse().slice(0,40);
+           if(!l.length)return '<div class="c mu">Заказов ещё нет</div>';
+           return '<div class="c"><h2>Последние заказы</h2>'+l.map(function(o){var i=S.o.indexOf(o),k=calc(o);
+            return '<div class="r"><span>'+fd(o.t)+(o.tariff?' · '+esc(o.tariff):'')+' · '+f(o.sum)+'<br><span class="mu">'+(o.km?o.km+' км'+(o.km>0?' · '+(k.net/o.km).toFixed(1)+' ₽/км':''):'км не указаны')+(o.min?', '+o.min+' мин':'')+(o.pay?' · '+esc(o.pay):'')+(o.from||o.to?'<br>'+esc(o.from||"?")+' → '+esc(o.to||"?"):'')+'</span></span><span><b class="'+(k.net>=0?"ok":"bad")+'">'+f(k.net)+'</b><button class="x" onclick="del('+i+')">'+(pend==i?'точно?':'✕')+'</button></span></div>'}).join("")+'</div>';
+          }
+          function del(i){if(pend==i){S.o.splice(i,1);pend=-1;save()}else pend=i;render()}
+
+          function vHist(){
+           var ds={};S.o.forEach(function(o){ds[day(o.t)]=1});var keys=Object.keys(ds).sort().reverse();
+           var now=new Date(),mk=now.getFullYear()+"-"+p2(now.getMonth()+1),ms=0,mg=0,mn=0,dn=0,best=null,worst=null;
+           var rows=keys.map(function(k){var a=dayStats(k);if(k.slice(0,7)==mk){ms+=a.net;mg+=a.sum;dn++}
+            if(!best||a.net>best.net)best={k:k,net:a.net};if(!worst||a.net<worst.net)worst={k:k,net:a.net};
+            return row(k.slice(8)+"."+k.slice(5,7)+' <span class="mu">'+a.n+' зак., '+f(a.sum)+'</span>',f(a.net),a.net>=0?"ok":"bad")}).join("");
+           var wk=0,w7=Date.now()-7*864e5;keys.forEach(function(k){if(new Date(k).getTime()>=w7)wk+=dayStats(k).net});
+           return '<div class="c"><h2>Итоги</h2>'+row("За 7 дней",f(wk))+row("За месяц",f(ms))+row("Выручка за месяц",f(mg))+row("Рабочих дней в месяце",dn)
+           +(best?row("Лучший день",best.k.slice(8)+"."+best.k.slice(5,7)+" · "+f(best.net))+row("Худший день",worst.k.slice(8)+"."+worst.k.slice(5,7)+" · "+f(worst.net)):"")+'</div>'
+           +(rows?'<div class="c"><h2>По дням</h2>'+rows+'</div>':'<div class="c mu">История пока пуста</div>')
+           +'<label class="b s" style="color:var(--tx);font-size:16px">⬆️ Импорт CSV (отчёт парка)<input type="file" accept=".csv,.txt" onchange="imp(this.files[0])"></label>'
+           +'<button class="b s" onclick="exp()">⬇️ Выгрузить заказы в CSV</button><div id="im" class="mu" style="margin-top:8px"></div>';
+          }
+          function exp(){var t="дата;сумма;км;минут;тариф;комиссия;автоплатежи;чистыми\n"+S.o.map(function(o){var k=calc(o);return [day(o.t),o.sum,o.km,o.min||0,o.tariff||"",Math.round(k.c),o.ded||0,Math.round(k.net)].join(";")}).join("\n");
+           var e=$("im");e.innerHTML='<textarea id="csv" rows="8" style="width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:8px"></textarea>';$("csv").value=t;
+           var ok=function(){e.insertAdjacentHTML("afterbegin","Скопировано, вставьте в заметки или таблицу<br>")};
+           try{navigator.clipboard.writeText(t).then(ok,function(){})}catch(x){}}
+          function imp(file){if(!file)return;var r=new FileReader();r.onload=function(){
+           var L=String(r.result).split(/\r?\n/).filter(function(x){return x.trim()}),sep=(L[0].split(";").length>L[0].split(",").length)?";":",";
+           var H=L[0].toLowerCase().split(sep),hd=H.some(function(x){return isNaN(parseFloat(x))}),ci=0,si=1,ki=2;
+           if(hd){H.forEach(function(x,i){if(/дат/.test(x))ci=i;else if(/сумм|цен|стоим|доход/.test(x))si=i;else if(/км|дист/.test(x))ki=i});L.shift()}
+           var n=0;L.forEach(function(l){var c=l.split(sep),s=parseFloat((c[si]||"").replace(/\s/g,"").replace(",",".")),k=parseFloat((c[ki]||"0").replace(",","."))||0;
+            if(!(s>0))return;var m=(c[ci]||"").match(/(\d{1,4})[.\-\/](\d{1,2})[.\-\/](\d{1,4})/),t=Date.now();
+            if(m){var a=+m[1],b=+m[2],y=+m[3];t=a>31?new Date(a,b-1,y,12).getTime():new Date(y,b-1,a,12).getTime()}
+            S.o.push({t:t,sum:s,km:k,min:0});n++});
+           S.o.sort(function(a,b){return a.t-b.t});save();render();$("im").textContent="Добавлено заказов: "+n};r.readAsText(file)}
+
+          function vSet(){
+           var F=[["com","Комиссия сервиса и парка, %"],["tax","Налог, % (с дохода после комиссии)"],["cons","Расход, л на 100 км"],["fuel","Цена бензина, ₽/л"],["rent","Аренда авто, ₽ за день"],["wear","Износ и ТО, ₽ за км"],["goal","Цель на день, ₽ чистыми"]];
+           return '<div class="c"><h2>Настройки</h2><div class="g2">'+F.map(function(x){return '<label>'+x[1]+'<input type="number" inputmode="decimal" value="'+S.set[x[0]]+'" oninput="st(\''+x[0]+'\',this.value)"></label>'}).join("")+'</div></div>'
+           +'<button class="b s" onclick="if(confirm(\'Удалить все заказы?\')){S.o=[];save();render()}">Удалить все заказы</button>';
+          }
+          function st(k,v){var x=parseFloat(String(v).replace(",","."));S.set[k]=isFinite(x)?x:0;save()}
+
+          var BASE=new URL("ocr/",location.href).href,wk=null;
+          var MON={"января":0,"февраля":1,"марта":2,"апреля":3,"мая":4,"июня":5,"июля":6,"августа":7,"сентября":8,"октября":9,"ноября":10,"декабря":11};
+          function nm(t,re){var m=t.match(re);if(!m)return null;var v=parseFloat(m[1].replace(/[\s\u00a0\u202f]/g,"").replace(",","."));return isFinite(v)?v:null}
+          var NUM="[^\\d\\n]*?(\\d[\\d \\u00a0\\u202f]*(?:[.,]\\d{1,2})?)";
+          function parseOrder(t){
+           t=t.replace(/[\u2212\u2013\u2014]/g,"-");var o={};
+           o.sum=nm(t,new RegExp("пассажир[а-я]*"+NUM,"i"));
+           o.com=nm(t,new RegExp("Комисси[а-я]*"+NUM,"i"));
+           o.ded=nm(t,new RegExp("Автоплатеж[а-я]*"+NUM,"i"));
+           o.income=nm(t,new RegExp("Ваш\\s+доход"+NUM,"i"));
+           o.total=nm(t,new RegExp("Итого"+NUM,"i"));
+           o.km=nm(t,/Пробег[^\d\n]*?(\d+(?:[.,]\d+)?)/i);if(o.km==null)o.km=nm(t,/(\d+(?:[.,]\d+)?)\s*км/i);
+           var du=t.match(/Длительность[^\d\n]*?(\d{1,3}):(\d{2})(?::(\d{2}))?/i);
+           if(du)o.min=du[3]!=null?(+du[1])*60+(+du[2]):Math.round((+du[1])+(+du[2])/60);else o.min=nm(t,/(\d+)\s*мин/i);
+           var id=t.match(/Номер\s+заказа[^\d\n]*?(\d{5,})/i);if(id)o.id=id[1];
+           var tf=t.match(/Тариф[ \t]+([\p{L}][\p{L}+ ]*)/u);if(tf)o.tariff=tf[1].trim();
+           var m=t.match(/(\d{1,2})\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)[^\n]*?(\d{1,2})[:.](\d{2})[ \t]*[^\p{L}\d\n]*[ \t]*([\p{L}][\p{L}+ ]*)?/iu);
+           if(m){var n=new Date(),y=n.getFullYear(),d=new Date(y,MON[m[2].toLowerCase()],+m[1],+m[3],+m[4]);if(d-n>864e5)d=new Date(y-1,d.getMonth(),d.getDate(),d.getHours(),d.getMinutes());o.t=d.getTime();if(m[5]&&!o.tariff)o.tariff=m[5].trim()}
+           if(/Безналичн/i.test(t))o.pay="Безнал";else if(/Наличн/i.test(t))o.pay="Наличные";
+           var a=t.match(/(?:^|[\s])Откуда[ \t]*\n+[ \t]*([^\n]+)/),b=t.match(/(?:^|[\s])Куда[ \t]*\n+[ \t]*([^\n]+)/);
+           if(a)o.from=a[1].trim();if(b)o.to=b[1].trim();
+           return o}
+          function merge(a,b){for(var k in b)if(a[k]==null||a[k]==="")a[k]=b[k];return a}
+          async function ocr(fl){
+           var arr=fl.length!==undefined?Array.from(fl):[fl];if(!arr.length)return;var e=$("oc");e.textContent="Загружаю распознавание…";
+           try{
+            if(!window.Tesseract)await new Promise(function(res,rej){var sc=document.createElement("script");sc.src=BASE+"tesseract.min.js";sc.onload=res;sc.onerror=function(){rej(new Error("не загрузился tesseract.min.js"))};document.head.appendChild(sc)});
+            if(!window.LCK){e.textContent="Проверяю файл языка…";var lr=await fetch(BASE+"lang/rus.traineddata"),lb=lr.ok?await lr.arrayBuffer():null;
+             if(!lb||lb.byteLength<1000000)throw new Error("файл языка не найден (код "+lr.status+", размер "+(lb?lb.byteLength:0)+")");window.LCK=1}
+            if(!wk)wk=await Promise.race([Tesseract.createWorker("rus",1,{workerPath:BASE+"worker.min.js",corePath:BASE,langPath:BASE+"lang",gzip:false,cacheMethod:"none",workerBlobURL:false,
+             errorHandler:function(x){var y=$("oc");if(y)y.textContent="Ошибка: "+(x&&x.message||x)},
+             logger:function(m){window.LST=m.status;var x=$("oc");if(x)x.textContent=m.status==="recognizing text"?"Распознаю… "+Math.round(m.progress*100)+"%":"Подготовка: "+m.status+" "+Math.round((m.progress||0)*100)+"%"}}),
+             new Promise(function(_,rej){setTimeout(function(){rej(new Error("слишком долго, последний шаг: "+(window.LST||"нет данных")))},150000)})]);
+            var o={};
+            for(var i=0;i<arr.length;i++){var r=await wk.recognize(arr[i]);merge(o,parseOrder(r.data.text))}
+            done(o)
+           }catch(x){wk=null;var y=$("oc");if(y)y.textContent="Ошибка распознавания: "+(x&&x.message||x)}}
+          function done(o){
+           tab=0;render();var e=$("oc");
+           var inc=o.income!=null?o.income:o.total;
+           if(o.sum==null&&inc!=null&&o.com!=null)o.sum=Math.round((inc+o.com+(o.ded||0))*100)/100;
+           if(o.sum==null&&inc!=null){o.sum=inc;if(o.com==null)o.com=0}
+           if(o.sum==null){e.textContent="Сумму найти не удалось. Загрузите экран завершённого заказа с блоком «Расчёт стоимости»";return}
+           if(o.com==null&&inc!=null)o.com=Math.max(0,Math.round((o.sum-inc-(o.ded||0))*100)/100);
+           $("s").value=o.sum;$("k").value=o.km||"";$("m").value=o.min||"";$("cm").value=o.com!=null?o.com:"";$("dd").value=o.ded||"";
+           meta={t:o.t,id:o.id,tariff:o.tariff,pay:o.pay,from:o.from,to:o.to};showMeta();
+           e.textContent="Проверьте данные и нажмите «Добавить заказ»"+(o.km?"":". Расстояния на этом экране нет, введите км вручную")}
+
+          render();
+          if(location.search.indexOf("shared=1")>-1&&window.caches){caches.open("shared").then(function(c){return c.match("shared-img")}).then(function(r){return r&&r.blob()}).then(function(b){if(b)ocr(b)});history.replaceState(null,"","./")}
+          </script>
+          </body>
+          </html>
+          EOF
+          cat > app/setup.py <<'EOF'
+          import base64, os, re
+          a = "android/app/"
+          open(a + "debug.keystore", "wb").write(base64.b64decode(open("debug.keystore.b64").read()))
+          g = open(a + "build.gradle").read()
+          if "signingConfigs" not in g:
+              g = g.replace("    buildTypes {", "    signingConfigs {\n        debug {\n            storeFile file('debug.keystore')\n            storePassword 'android'\n            keyAlias 'androiddebugkey'\n            keyPassword 'android'\n        }\n    }\n    buildTypes {", 1)
+          g = re.sub(r"versionCode \d+", "versionCode " + os.environ.get("RUN", "2"), g, 1)
+          open(a + "build.gradle", "w").write(g)
+          r = a + "src/main/res/"
+          open(r + "values/ic_launcher_background.xml", "w").write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#F2C230</color>\n</resources>')
+          try:
+              from PIL import Image, ImageDraw, ImageFont
+              fp = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+              def mk(sz, bg):
+                  im = Image.new("RGBA", (sz, sz), bg)
+                  ImageDraw.Draw(im).text((sz / 2, sz / 2), "\u20bd", font=ImageFont.truetype(fp, int(sz * 0.5)), fill="#111111", anchor="mm")
+                  return im
+              for dn, l, f in (("mdpi", 48, 108), ("hdpi", 72, 162), ("xhdpi", 96, 216), ("xxhdpi", 144, 324), ("xxxhdpi", 192, 432)):
+                  d = r + "mipmap-" + dn + "/"
+                  mk(l, "#F2C230").save(d + "ic_launcher.png")
+                  mk(l, "#F2C230").save(d + "ic_launcher_round.png")
+                  mk(f, (0, 0, 0, 0)).save(d + "ic_launcher_foreground.png")
+          except Exception as e:
+              print("icons skipped:", e)
+          EOF
+          cat > app/debug.keystore.b64 <<'EOF'
+          MIIKJgIBAzCCCdAGCSqGSIb3DQEHAaCCCcEEggm9MIIJuTCCBcAGCSqGSIb3DQEHAaCCBbEEggWtMIIFqTCCBaUGCyqGSIb3DQEMCgECoIIFQDCCBTwwZgYJKoZIhvcNAQUNMFkwOAYJKoZIhvcNAQUMMCsEFARaZKL53CoHAx8EO9J8GmRoch2yAgInEAIBIDAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQfDaM3T2z2Rszk4gnHybCewSCBNBPNXe+8XTI8ZGgGKjbtna+PgAdXgIejIKEeShOJfOWAYc7VBzxIPGJ7zgWbKzkSsxwBn0Zhl4q6RmZdpKD6greAL2nJDSqyWeh3FipJdkQ81bH+C4m3vTBr07+1HvAwxhor/apGx0Y2FV3z/wbvoUWPBNpWBDgmPegiJ5O9q+2bTUCbAaamY1Sx3ln47ngCgPgxFn4qkBgaqA6yG4tmSnFRzZgGAhJ1LvFBcC/RhLhRcioXMSTn5jof4F1JeKwDMxk+gcVNjwoUuS1ByQZlTiEdE62aL9ZbMXBAmmJWzd9MtY9V5wfKSCwtSt5BUwznpgxJLnak87DI6lYO1GSh6KQWLAB9wR9d7bQ4lih4twMet2s/aI9l64WiuBHoR6HQNM6scBJGdW9ttgFzWVvU5Taoq5Ir0hPBsv16x/ZhXNd7DDLLVb6gKuOclb8ZlEUrVEDOjlc5DNmiRZKK4R1oR125EK+EVY0k2aUQiSc2FKK4cdEgFQErfPjhEQXl7CIlkRFWtfz+tUrH8Th5m6tj6eqB5Z5phKFivjlDaenPvpyeu0bVsodvtWWuxxQldYf3CzG4hRzGHlRoOdx/aNS2ShRFW2IXLkcsgzdSGCJ9LT43CAz5BLy5laBgSBHVzizeuDcRdkFu4V3ilVjtdga4F4XUTYe9jppn7FVIX71KN4ltsZCqi2kgd2yjNKGLKh2L8A2wMLcxMexwJyntcwB8l3HiqJ7o6adaHYQdLWl8lDTDQRb6Un72Pkp8x34u5IxTRT855Ekw9waCxS8xZrY8JDt+H4PXEzuDhZqwJlE3gJNUNFw+M9QorYuHXe7VRNfaZlqiq62KrMlsXa2O9pc4nYaDtiD0ASmMmAw3umwSgJ9BKwQB7xt1EmlPDCWLbRm12Wbd+BPWjP7fhwPIW5tAXmXCBrvR4ExExdacJ7K2E0s1e4X94BPN85j8Oz6446ZFpn3zTIwcWfuxEAvdbqZJq3Yqcy84V0QHng7k+mj9AN+VjgSnVJwIvS7UdT8mFaVoh5VXlzFecNTDf1EwcLR2HWXHHS8Let+y+CYVH6aeBl0ZHqasG6qaFUYmK94jLsAm9KZATOzZhD29ZckZw+0V+gbdGpfcZWNKi3dXK25cbpSAzs7yTn+rbSgvwmsfx2BwAJJdAqxxoXLvUAAM6u8emK/TrYhILvkRESTm/IA7z51+LwmoPhVc/O59jmVtM3Ks5CDLYotEL4CVRhvvoPT8V1fd01Zmm/H3oyn5N9cnC9cj2YtzUmeKBqX4YmOAhBpzNtGzuNJ6aJzFtwl3MEjpdCaG2MS9uro3H+YHu6Or3FZTIcZCPeO6+XJ0MTZDFloS6zJuVwriU0YfQROealwgzUhyEDdPjowVcuCG2aMVWLzXQv3xw7x6OlazdRKqyyGNLRbBc/2PmFTpqIEjreSSkUpgWYmbuCzG0r55I37XTXy1ghJj+h0rTATH1wgAJ8mzj5n60x2VpTe4tmTnDsU52HfUfZW5UYVG0lGkrHPFN87jgoKMNHdZOmBgoseQSIvXAUazQHFxQOmEvi5VVEcUacGnaFkpkkpEFRZp5zXDk9YkXKNFCVEb3qvocc8Id0BCjMdLyhDnGaGVJRTJmZNiIGRy6lo06npeIRs198IbtI1+jFSMC0GCSqGSIb3DQEJFDEgHh4AYQBuAGQAcgBvAGkAZABkAGUAYgB1AGcAawBlAHkwIQYJKoZIhvcNAQkVMRQEElRpbWUgMTc5Njg3MzkzMDY5MzCCA/EGCSqGSIb3DQEHBqCCA+IwggPeAgEAMIID1wYJKoZIhvcNAQcBMGYGCSqGSIb3DQEFDTBZMDgGCSqGSIb3DQEFDDArBBTbqCiOpMf/2v/pnsTIYmyWGupjuQICJxACASAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEEAuuFW984g4Z5AfeVpEg++AggNgfXp4woGWvK/SDXl0HLh2VO/l73JNSkfTsRcHpQG/1UX4XIGoKendHYqFriGBnvRtAiugseuJ7ZVWIskKn+2vrJVyeFY8KBccKCTM9m4oH8DLlPmAVdMWjkkeAAzR7ryU9jzhlbo/OvwByTAd+k5jr7qWI7YCYcsEZOQ17Iwk62KIrj2UHa6ceLfsqDfifLNGQvkEQjsKB87YAS7NA3XsfQkSGHyQqDMH0WLoXd0+Y+gdTdpBI6Xro4YZj+aK8KH/W1LkLxf7Ies89bUUhykCt4q4Qc9UxuxAFm5SNKmJOXWZUFRQqDoEKfnEllkDiPehrudTG40l0XMDcNDIFYRkUJ6pjXOZLlZbX+wDOsfDEdUMre+th1q2MwxtDLgU3/ZpRFxLi4CFc2FGs5ZcVbm9kVDQ+wTIFnNwvnoTpxZ41j1kxQ3Xe+0GA4CB/l4pSGo0jFlxvtquoP3wSPGq0sMi5D6UM80E25hWwKakNs5sqVVQA3m1I/M6peSk4T/YTXX5ts7FRDRnNyUeQZwgsByEAnX6KfliN8D/BwTmZ58fAw365fRiSvK3wDshBAvJbjcSDw7kIuEK/oKAoiYl4i+J9+xbPgFJezkfR01/WRm+z/wvgR/dzlg2XG+ZL4JEVmbDpXyJSaRBvKO73CNWxvqdE0FafaaL5bnFwc07TTxvbwgq61Flp+0167VbHnFMH/jYTF2Z4grhm1Nquap0dTt1zmqOB5X7/CvDl70W13kJVQtTrbD0InGFE1qRontE/Vz8sYHue7UVAFjBwSniU7kdVqv7CvCcDOdsSLI8siPerCaHDYhkTvBdoCjYlSzc+DalWtePYKU8f+ouRwBmwg3FYTNwK1MuZmtQV2sriY0h5/uDwK2O8Xoz73JBgFWV6YLUCErMInhC4GEA/xqS0f54UaKu1zWTOAdyO+BuE4HNndOeyihrOw6ZN7/dB51lWhFX0zTbj0XqUxBbRT3MOQ/S3QTFoNT+bQdJl1TS8UrxO64uPPULsbHO76aX9sekeBxnTqkV2wl5y+Mrx2ExZPT8xt8LFLqsPSuRoSDziKAVoNmWfolp8BbDDTn8o+Z6wmCHuFTc6zceuPvEF1Fu3HKODZD/lswI55ouUyBw9989X6cOr5SLmVZ/xAz+FJFO5LVfME0wMTANBglghkgBZQMEAgEFAAQg60NIetCYBImxg8BulEPhtDvIJr/UxBqf74iMjpf3rF0EFCK3QBY1Lhj7+qjPXUf3NWxFNhLEAgInEA==
+          EOF
+      - name: Install packages
         working-directory: app
         run: npm install
-      - name: Sync web files
+      - name: Add Android and OCR files
         working-directory: app
-        run: npx cap sync android
+        env:
+          RUN: ${{ github.run_number }}
+        run: |
+          pip install pillow || true
+          mkdir -p www/ocr/lang
+          cp node_modules/tesseract.js/dist/tesseract.min.js node_modules/tesseract.js/dist/worker.min.js www/ocr/
+          cp node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js www/ocr/
+          gunzip -c node_modules/@tesseract.js-data/rus/4.0.0_best_int/rus.traineddata.gz > www/ocr/lang/rus.traineddata
+          npx cap add android
+          python3 setup.py
+          npx cap sync android
       - name: Build APK
         working-directory: app/android
         run: |
