@@ -825,4 +825,638 @@ jobs:
                     if(x)x.textContent=m.status==="recognizing text"?"Распознаю… "+Math.round(m.progress*100)+"%":"Подготовка: "+m.status+" "+Math.round((m.progress||0)*100)+"%";
                   }
                 }),
-                new Promise
+                new Promise(function(_,rej){setTimeout(function(){rej(new Error("слишком долго, последний шаг: "+(window.LST||"нет данных")))},150000)})
+              ]);
+              var ps=[];
+              for(var i=0;i<arr.length;i++){
+                var r=await wk.recognize(arr[i]);
+                ps.push(parseOrder(r.data.text));
+                var q=$("oc");if(q&&arr.length>1)q.textContent="Распознано "+(i+1)+" из "+arr.length;
+              }
+              var gs=groupP(ps);
+              if(gs.length>1)batchAdd(gs,false);else done(finalizeParsed(gs[0]||ps[0]||{}));
+            }catch(x){
+              wk=null;
+              var y=$("oc");if(y)y.textContent="Ошибка распознавания: "+(x&&x.message||x);
+            }
+          }
+
+          function done(o){
+            tab=0;render();var e=$("oc");
+            var inc=o.income!=null?o.income:o.total;
+            if(o.sum==null&&inc!=null&&o.com!=null)o.sum=Math.round((inc+o.com+(o.ded||0))*100)/100;
+            if(o.sum==null&&inc!=null){o.sum=inc;if(o.com==null)o.com=0}
+            if(o.sum==null){if(e)e.textContent="Сумму найти не удалось. Загрузите экран завершённого заказа с блоком «Расчёт стоимости»";return}
+            if(o.com==null&&inc!=null)o.com=Math.max(0,Math.round((o.sum-inc-(o.ded||0))*100)/100);
+            $("s").value=o.sum;$("k").value=o.km||"";$("m").value=o.min||"";$("cm").value=o.com!=null?o.com:"";$("dd").value=o.ded||"";
+            var pre=!!o.pre&&inc==null;
+            meta={t:o.t,id:o.id,pre:pre,tariff:o.tariff,pay:o.pay,source:o.source,from:o.from,to:o.to};showMeta();
+            if(e)e.textContent=pre?"Заказ в пути: сумма предварительная.":"Данные собраны со скриншотов — проверьте поля и нажмите «Добавить заказ»";
+          }
+
+          render();importDumps(false);
+          if(location.search.indexOf("shared=1")>-1&&window.caches){
+            caches.open("shared").then(function(c){return c.match("shared-img")}).then(function(r){return r&&r.blob()}).then(function(b){if(b)ocr(b)});
+            history.replaceState(null,"","./");
+          }
+          </script>
+          </body>
+          </html>
+          HTML_EOF
+
+          cat <<'PY_EOF' > app/setup.py
+          import os, re, shutil
+          a = "android/app/"
+          g = open(a + "build.gradle", encoding="utf-8").read()
+          g = re.sub(r"versionCode \d+", "versionCode " + os.environ.get("RUN", "5"), g, 1)
+          open(a + "build.gradle", "w", encoding="utf-8").write(g)
+
+          r = a + "src/main/res/"
+          os.makedirs(r + "values", exist_ok=True)
+          open(r + "values/ic_launcher_background.xml", "w", encoding="utf-8").write(
+              '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#F2C230</color>\n</resources>'
+          )
+          try:
+              from PIL import Image, ImageDraw, ImageFont
+              fp = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+              def mk(sz, bg):
+                  im = Image.new("RGBA", (sz, sz), bg)
+                  ImageDraw.Draw(im).text((sz / 2, sz / 2), "\u20bd", font=ImageFont.truetype(fp, int(sz * 0.5)), fill="#111111", anchor="mm")
+                  return im
+              for dn, l, f in (("mdpi", 48, 108), ("hdpi", 72, 162), ("xhdpi", 96, 216), ("xxhdpi", 144, 324), ("xxxhdpi", 192, 432)):
+                  d = r + "mipmap-" + dn + "/"
+                  os.makedirs(d, exist_ok=True)
+                  mk(l, "#F2C230").save(d + "ic_launcher.png")
+                  mk(l, "#F2C230").save(d + "ic_launcher_round.png")
+                  mk(f, (0, 0, 0, 0)).save(d + "ic_launcher_foreground.png")
+          except Exception as e:
+              print("icons skipped:", e)
+
+          j = a + "src/main/java/app/taxi/income/"
+          os.makedirs(j, exist_ok=True)
+          for f in ("MainActivity.java", "TaxiPlugin.java", "TaxiService.java", "Logic.java"):
+              shutil.copy("native/" + f, j + f)
+          os.makedirs(r + "xml", exist_ok=True)
+          shutil.copy("native/taxi_service.xml", r + "xml/taxi_service.xml")
+
+          sf = r + "values/strings.xml"
+          st = open(sf, encoding="utf-8").read()
+          if "taxi_service_desc" not in st:
+              st = st.replace("</resources>", '    <string name="taxi_service_desc">Читает текст экрана приложений Яндекса и показывает прогноз цены по заказу. Данные остаются на телефоне.</string>\n</resources>')
+              open(sf, "w", encoding="utf-8").write(st)
+
+          mf = a + "src/main/AndroidManifest.xml"
+          mt = open(mf, encoding="utf-8").read()
+          if "TaxiService" not in mt:
+              svc = '''        <service android:name=".TaxiService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.accessibilityservice.AccessibilityService" />
+                      </intent-filter>
+                      <meta-data android:name="android.accessibilityservice" android:resource="@xml/taxi_service" />
+                  </service>
+          '''
+              mt = mt.replace("</application>", svc + "    </application>")
+              open(mf, "w", encoding="utf-8").write(mt)
+          PY_EOF
+
+          cat <<'JAVA_EOF' > app/native/MainActivity.java
+          package app.taxi.income;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  registerPlugin(TaxiPlugin.class);
+              }
+          }
+          JAVA_EOF
+
+          cat <<'JAVA_EOF' > app/native/TaxiPlugin.java
+          package app.taxi.income;
+
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.provider.Settings;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          @CapacitorPlugin(name = "Taxi")
+          public class TaxiPlugin extends Plugin {
+              private SharedPreferences sp() {
+                  return getContext().getSharedPreferences("taxi", Context.MODE_PRIVATE);
+              }
+
+              @PluginMethod
+              public void saveConfig(PluginCall call) {
+                  String j = call.getString("json");
+                  if (j != null) sp().edit().putString("cfg", j).apply();
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void status(PluginCall call) {
+                  String en = Settings.Secure.getString(getContext().getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+                  boolean on = en != null && en.contains(getContext().getPackageName() + "/");
+                  JSObject r = new JSObject();
+                  r.put("enabled", on);
+                  r.put("dump", sp().getString("dump", ""));
+                  r.put("last", sp().getString("last", ""));
+                  r.put("pkgs", sp().getString("pkgs", ""));
+                  call.resolve(r);
+              }
+
+              @PluginMethod
+              public void openSettings(PluginCall call) {
+                  Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                  i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  getContext().startActivity(i);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void takeDumps(PluginCall call) {
+                  String q = sp().getString("queue", "[]");
+                  sp().edit().putString("queue", "[]").apply();
+                  JSObject r = new JSObject();
+                  r.put("json", q);
+                  call.resolve(r);
+              }
+          }
+          JAVA_EOF
+
+          cat <<'JAVA_EOF' > app/native/TaxiService.java
+          package app.taxi.income;
+
+          import android.accessibilityservice.AccessibilityService;
+          import android.content.SharedPreferences;
+          import android.graphics.Color;
+          import android.graphics.PixelFormat;
+          import android.graphics.Rect;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.view.Gravity;
+          import android.view.WindowManager;
+          import android.view.accessibility.AccessibilityEvent;
+          import android.view.accessibility.AccessibilityNodeInfo;
+          import android.widget.TextView;
+          import java.util.ArrayList;
+          import java.util.List;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+
+          public class TaxiService extends AccessibilityService {
+              private final Handler h = new Handler(Looper.getMainLooper());
+              private boolean pending = false;
+              private WindowManager wm;
+              private TextView ov;
+              private String lastText = "";
+              private String lastQ = "";
+              private String lastPk = "";
+              private String lastOvText = "";
+              private int lastOvCol = 0;
+
+              private final Runnable scan = new Runnable() {
+                  @Override
+                  public void run() {
+                      pending = false;
+                      try {
+                          doScan();
+                      } catch (Throwable ignored) {
+                      }
+                  }
+              };
+              private final Runnable hide = new Runnable() {
+                  @Override
+                  public void run() {
+                      removeOv();
+                  }
+              };
+
+              private boolean isYandex(String pk) {
+                  return pk.startsWith("ru.yandex") || pk.startsWith("com.yandex");
+              }
+
+              @Override
+              public void onAccessibilityEvent(AccessibilityEvent e) {
+                  CharSequence p = e.getPackageName();
+                  if (p == null) return;
+                  String pk = p.toString();
+                  if (pk.equals(getPackageName())) return;
+                  if (!isYandex(pk)) {
+                      if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                              && !pk.equals("com.android.systemui") && !pk.contains("inputmethod") && !pk.contains("keyboard")) {
+                          notePkg(pk);
+                          removeOv();
+                      }
+                      return;
+                  }
+                  notePkg(pk);
+                  if (!pending) {
+                      pending = true;
+                      h.postDelayed(scan, 100);
+                  }
+              }
+
+              @Override
+              public void onInterrupt() {
+                  removeOv();
+              }
+
+              private void notePkg(String pk) {
+                  if (pk.equals(lastPk)) return;
+                  lastPk = pk;
+                  SharedPreferences sp = getSharedPreferences("taxi", MODE_PRIVATE);
+                  String old = sp.getString("pkgs", "");
+                  if (old.contains(pk)) return;
+                  String n = pk + (old.isEmpty() ? "" : ", " + old);
+                  if (n.length() > 200) n = n.substring(0, 200);
+                  sp.edit().putString("pkgs", n).apply();
+              }
+
+              private void collect(AccessibilityNodeInfo n, List<Logic.Item> out, int depth) {
+                  if (n == null || depth > 50) return;
+                  CharSequence t = n.getText();
+                  if (t == null || t.length() == 0) t = n.getContentDescription();
+                  if (t != null && t.length() > 0) {
+                      Rect r = new Rect();
+                      n.getBoundsInScreen(r);
+                      if (r.width() > 0 && r.height() > 0) out.add(new Logic.Item(t.toString().trim(), r.top, r.left, r.height()));
+                  }
+                  for (int i = 0; i < n.getChildCount(); i++) {
+                      AccessibilityNodeInfo child = n.getChild(i);
+                      if (child != null) collect(child, out, depth + 1);
+                  }
+              }
+
+              private void doScan() throws Exception {
+                  AccessibilityNodeInfo root = getRootInActiveWindow();
+                  if (root == null) return;
+                  CharSequence rp = root.getPackageName();
+                  if (rp == null || !isYandex(rp.toString())) return;
+                  List<Logic.Item> items = new ArrayList<>();
+                  collect(root, items, 0);
+                  String text = Logic.rows(items);
+                  if (text.isEmpty()) return;
+                  SharedPreferences sp = getSharedPreferences("taxi", MODE_PRIVATE);
+                  if (!text.equals(lastText)) {
+                      lastText = text;
+                      sp.edit().putString("dump", text.length() > 4000 ? text.substring(0, 4000) : text).apply();
+                      if (Logic.isOrderScreen(text)) queue(sp, text);
+                  }
+                  JSONObject c = new JSONObject(sp.getString("cfg", "{}"));
+                  if (!c.optBoolean("on", false)) {
+                      removeOv();
+                      return;
+                  }
+
+                  String dest = Logic.destB(items);
+                  int surge = Logic.surge(text);
+                  String tariff = Logic.tariff(text);
+                  double etaKm = Logic.etaKm(text);
+                  int etaMin = Logic.etaMin(text);
+
+                  if (dest == null && surge <= 0 && tariff.isEmpty()) {
+                      removeOv();
+                      return;
+                  }
+
+                  String k = Logic.key(dest);
+                  JSONObject zs = c.optJSONObject("zones");
+                  String zone = (zs != null && !k.isEmpty()) ? zs.optString(k, "") : "";
+                  JSONObject pmZones = c.optJSONObject("pmZones");
+                  JSONObject pmTariffs = c.optJSONObject("pmTariffs");
+
+                  JSONObject zm = (!zone.isEmpty() && pmZones != null) ? pmZones.optJSONObject(zone) : null;
+                  JSONObject tm = (!tariff.isEmpty() && pmTariffs != null) ? pmTariffs.optJSONObject(tariff.toLowerCase()) : null;
+
+                  double baseFare = c.optDouble("baseFare", 120);
+                  double perKm = c.optDouble("perKm", 18);
+                  double perMin = c.optDouble("perMin", 5);
+                  double norm = c.optDouble("norm", 700);
+
+                  double estTrip;
+                  double spread;
+                  String basis;
+
+                  if (zm != null && zm.optInt("n", 0) >= 2) {
+                      estTrip = zm.optDouble("avgSum", 0);
+                      spread = Math.max(50, zm.optDouble("spread", estTrip * 0.15));
+                      basis = zone + " (" + zm.optInt("n", 0) + " зак.)";
+                  } else if (tm != null && tm.optInt("n", 0) >= 2) {
+                      estTrip = tm.optDouble("avgSum", 0);
+                      spread = Math.max(60, tm.optDouble("spread", estTrip * 0.18));
+                      basis = tariff + " (" + tm.optInt("n", 0) + " зак.)";
+                  } else {
+                      double estKm = Math.max(2.0, etaKm > 0 ? etaKm * 1.8 : 4.0);
+                      double estMin = Math.max(8.0, etaMin > 0 ? etaMin * 2.0 : 14.0);
+                      estTrip = baseFare + estKm * perKm + estMin * perMin;
+                      spread = Math.max(80, estTrip * 0.25);
+                      basis = "оценка по настройкам";
+                  }
+
+                  double totalMin = Math.max(50, estTrip + surge - spread);
+                  double totalMax = Math.max(totalMin + 50, estTrip + surge + spread);
+                  double totalMid = (totalMin + totalMax) / 2.0;
+
+                  double netRatio = 0.72;
+                  if (zm != null && zm.optDouble("netRatio", 0) > 0) netRatio = zm.optDouble("netRatio", 0.72);
+                  else if (tm != null && tm.optDouble("netRatio", 0) > 0) netRatio = tm.optDouble("netRatio", 0.72);
+                  int estNet = (int) Math.round(totalMid * netRatio);
+
+                  JSONObject nd = c.optJSONObject("need");
+                  double need = (!zone.isEmpty() && nd != null) ? nd.optDouble(zone, -1) : -1;
+
+                  int col;
+                  String verdict;
+                  if (need > 0) {
+                      if (totalMid >= need) { col = Color.rgb(27, 138, 75); verdict = "БЕРЁМ"; }
+                      else if (totalMid >= need * 0.85) { col = Color.rgb(217, 164, 0); verdict = "НА ГРАНИ"; }
+                      else { col = Color.rgb(192, 57, 43); verdict = "ДЕШЕВО"; }
+                  } else {
+                      double estHr = (zm != null && zm.optInt("avgMin", 0) > 0)
+                              ? (zm.optInt("avgMin", 15) + Math.max(0, etaMin)) / 60.0
+                              : 0.30;
+                      double hrRate = estHr > 0 ? estNet / estHr : 0;
+                      if (hrRate >= norm) { col = Color.rgb(27, 138, 75); verdict = "БЕРЁМ"; }
+                      else if (hrRate >= norm * 0.8) { col = Color.rgb(217, 164, 0); verdict = "НА ГРАНИ"; }
+                      else { col = Color.rgb(192, 57, 43); verdict = "ПРОГНОЗ"; }
+                  }
+
+                  String areaLabel = !zone.isEmpty() ? zone : (!k.isEmpty() ? k : "Точка Б");
+                  String l1 = verdict + " · ~" + (int) Math.round(totalMin) + "–" + (int) Math.round(totalMax) + " \u20bd" + (surge > 0 ? " (+" + surge + ")" : "");
+                  String l2 = "Чистыми ~" + estNet + " \u20bd · " + areaLabel + " · " + basis;
+
+                  sp.edit().putString("last", l1 + " | " + l2).apply();
+                  showOv(l1 + "\n" + l2, col);
+                  h.removeCallbacks(hide);
+                  h.postDelayed(hide, 35000);
+              }
+
+              private void queue(SharedPreferences sp, String text) {
+                  try {
+                      String hs = String.valueOf(text.hashCode());
+                      if (hs.equals(lastQ)) return;
+                      lastQ = hs;
+                      JSONArray a = new JSONArray(sp.getString("queue", "[]"));
+                      for (int i = 0; i < a.length(); i++) {
+                          if (a.getJSONObject(i).optString("h").equals(hs)) return;
+                      }
+                      JSONObject o = new JSONObject();
+                      o.put("ts", System.currentTimeMillis());
+                      o.put("h", hs);
+                      o.put("text", text);
+                      a.put(o);
+                      while (a.length() > 80) a.remove(0);
+                      sp.edit().putString("queue", a.toString()).apply();
+                  } catch (Exception ignored) {
+                  }
+              }
+
+              private int dp(int v) {
+                  return (int) (v * getResources().getDisplayMetrics().density);
+              }
+
+              private void showOv(String text, int col) {
+                  if (ov != null && text.equals(lastOvText) && col == lastOvCol) return;
+                  lastOvText = text;
+                  lastOvCol = col;
+                  if (wm == null) wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+                  if (ov == null) {
+                      ov = new TextView(this);
+                      ov.setTextSize(17);
+                      ov.setTypeface(Typeface.DEFAULT_BOLD);
+                      ov.setGravity(Gravity.CENTER);
+                      ov.setPadding(dp(14), dp(9), dp(14), dp(9));
+                      WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                              WindowManager.LayoutParams.WRAP_CONTENT,
+                              WindowManager.LayoutParams.WRAP_CONTENT,
+                              WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                              WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                              PixelFormat.TRANSLUCENT);
+                      lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                      lp.y = dp(76);
+                      wm.addView(ov, lp);
+                  }
+                  GradientDrawable g = new GradientDrawable();
+                  g.setColor(col);
+                  g.setCornerRadius(dp(14));
+                  ov.setBackground(g);
+                  ov.setTextColor(col == Color.rgb(217, 164, 0) ? Color.BLACK : Color.WHITE);
+                  ov.setText(text);
+              }
+
+              private void removeOv() {
+                  h.removeCallbacks(hide);
+                  lastOvText = "";
+                  lastOvCol = 0;
+                  if (ov != null) {
+                      try {
+                          wm.removeView(ov);
+                      } catch (Exception ignored) {
+                      }
+                      ov = null;
+                  }
+              }
+
+              @Override
+              public void onDestroy() {
+                  removeOv();
+                  super.onDestroy();
+              }
+          }
+          JAVA_EOF
+
+          cat <<'JAVA_EOF' > app/native/Logic.java
+          package app.taxi.income;
+
+          import java.util.ArrayList;
+          import java.util.Collections;
+          import java.util.List;
+          import java.util.Locale;
+          import java.util.regex.Matcher;
+          import java.util.regex.Pattern;
+
+          public class Logic {
+              public static class Item {
+                  public String t;
+                  public int top, left, h;
+                  public Item(String t, int top, int left, int h) { this.t = t; this.top = top; this.left = left; this.h = h; }
+              }
+
+              static final Pattern SURGE = Pattern.compile("\\+[\\s\\u00a0\\u202f]*(\\d{1,3}(?:[\\s\\u00a0\\u202f]\\d{3})*|\\d+)(?:[.,](\\d{1,2}))?[\\s\\u00a0\\u202f]*\u20bd?");
+              static final Pattern KM_PAT = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*км");
+              static final Pattern MIN_PAT = Pattern.compile("(\\d+)\\s*мин");
+              static final Pattern TARIFF_PAT = Pattern.compile("(Комфорт\\+|Комфорт|Эконом|Бизнес|Премьер|Элит|Минивэн|Детский|Доставка|Курьер|Грузовой|Экспресс)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+              static final Pattern ADDR = Pattern.compile("(?iu)(улица|ул\\.|проспект|пр-кт|просп\\.|переулок|пер\\.|шоссе|бульвар|б-р|проезд|площадь|набережная|микрорайон|мкр|станица|ст-ца|посёлок|поселок|пос\\.|хутор|аул|снт|тупик|аллея|квартал|кп )");
+              static final String[] ORDER_MARK = {"Ваш доход", "Расчёт стоимости", "Расчет стоимости", "Номер заказа", "Пробег", "Длительность поездки", "Оплата от пассажира"};
+
+              static void flush(StringBuilder sb, List<Item> row) {
+                  if (row.isEmpty()) return;
+                  Collections.sort(row, (a, b) -> Integer.compare(a.left, b.left));
+                  for (int i = 0; i < row.size(); i++) {
+                      if (i > 0) sb.append(' ');
+                      sb.append(row.get(i).t);
+                  }
+                  sb.append('\n');
+              }
+
+              public static String rows(List<Item> in) {
+                  List<Item> l = new ArrayList<>(in);
+                  Collections.sort(l, (a, b) -> a.top != b.top ? Integer.compare(a.top, b.top) : Integer.compare(a.left, b.left));
+                  StringBuilder sb = new StringBuilder();
+                  List<Item> row = new ArrayList<>();
+                  int rt = 0;
+                  for (Item it : l) {
+                      int tol = Math.max(10, it.h / 2);
+                      if (!row.isEmpty() && it.top - rt > tol) { flush(sb, row); row.clear(); }
+                      if (row.isEmpty()) rt = it.top;
+                      row.add(it);
+                  }
+                  flush(sb, row);
+                  return sb.toString().trim();
+              }
+
+              public static int surge(String t) {
+                  if (t == null) return 0;
+                  String norm = t.replace('\u2212', '-');
+                  Matcher m = SURGE.matcher(norm);
+                  int best = 0;
+                  while (m.find()) {
+                      int start = Math.max(0, m.start() - 18);
+                      String ctx = norm.substring(start, m.start()).toLowerCase(new Locale("ru"));
+                      if (ctx.contains("приоритет") || ctx.contains("баланс") || ctx.contains("комисс")) continue;
+                      String s = m.group(1).replaceAll("[\\s\\u00a0\\u202f]", "");
+                      try {
+                          int v = (int) Math.round(Double.parseDouble(s.replace(',', '.')));
+                          if (v >= 10 && v < 50000 && v > best) best = v;
+                      } catch (Exception ignored) {}
+                  }
+                  return best;
+              }
+
+              public static double etaKm(String t) {
+                  if (t == null) return 0;
+                  Matcher m = KM_PAT.matcher(t);
+                  if (m.find()) {
+                      try { return Double.parseDouble(m.group(1).replace(',', '.')); } catch (Exception ignored) {}
+                  }
+                  return 0;
+              }
+
+              public static int etaMin(String t) {
+                  if (t == null) return 0;
+                  Matcher m = MIN_PAT.matcher(t);
+                  if (m.find()) {
+                      try { return Integer.parseInt(m.group(1)); } catch (Exception ignored) {}
+                  }
+                  return 0;
+              }
+
+              public static String tariff(String t) {
+                  if (t == null) return "";
+                  Matcher m = TARIFF_PAT.matcher(t);
+                  return m.find() ? m.group(1) : "";
+              }
+
+              public static String destB(List<Item> items) {
+                  Item bNode = null;
+                  Item lastAddr = null;
+                  for (int i = 0; i < items.size(); i++) {
+                      Item it = items.get(i);
+                      String s = it.t.trim();
+                      if ("Б".equals(s) && (bNode == null || it.top >= bNode.top)) {
+                          bNode = it;
+                      }
+                      if (s.length() >= 6 && ADDR.matcher(s).find()) {
+                          if (lastAddr == null || it.top >= lastAddr.top) lastAddr = it;
+                      }
+                  }
+                  if (bNode != null) {
+                      Item bestNearB = null;
+                      for (Item it : items) {
+                          String s = it.t.trim();
+                          if (s.length() < 5) continue;
+                          if (Math.abs(it.top - bNode.top) <= 180 && it.left >= bNode.left - 50) {
+                              if (ADDR.matcher(s).find() || s.contains(",")) {
+                                  if (bestNearB == null || it.top >= bestNearB.top) bestNearB = it;
+                              }
+                          }
+                      }
+                      if (bestNearB != null) return bestNearB.t.trim();
+                  }
+                  return lastAddr == null ? null : lastAddr.t.trim();
+              }
+
+              public static String key(String a) {
+                  if (a == null) return "";
+                  return a.replaceFirst("(?iuU)[,\\s]*(?:д\\.?|дом|уч\\.?|кв\\.?|корп\\.?|стр\\.?)?\\s*\\d[\\s\\S]*$", "")
+                          .toLowerCase(new Locale("ru")).replaceAll("\\s+", " ").trim();
+              }
+
+              public static boolean isOrderScreen(String t) {
+                  for (String m : ORDER_MARK) if (t.contains(m)) return true;
+                  return false;
+              }
+          }
+          JAVA_EOF
+
+          cat <<'XML_EOF' > app/native/taxi_service.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews"
+              android:canRetrieveWindowContent="true"
+              android:notificationTimeout="100"
+              android:description="@string/taxi_service_desc" />
+          XML_EOF
+
+      - name: Install packages
+        working-directory: app
+        run: npm install
+
+      - name: Add Android, sync Capacitor, and apply native setup
+        working-directory: app
+        env:
+          RUN: ${{ github.run_number }}
+        run: |
+          set -e
+          pip install pillow || true
+          mkdir -p www/ocr/lang
+          cp node_modules/tesseract.js/dist/tesseract.min.js node_modules/tesseract.js/dist/worker.min.js www/ocr/
+          cp node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js www/ocr/
+          gunzip -c node_modules/@tesseract.js-data/rus/4.0.0_best_int/rus.traineddata.gz > www/ocr/lang/rus.traineddata
+          npx cap add android
+          npx cap sync android
+          python3 setup.py
+
+      - name: Build APK
+        working-directory: app/android
+        run: |
+          set -e
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: taxi-apk
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          cp app/android/app/build/outputs/apk/debug/app-debug.apk taxi.apk
+          ls -lh taxi.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest taxi.apk --title "Такси доход (build ${{ github.run_number }})" --notes "Автосборка APK"
