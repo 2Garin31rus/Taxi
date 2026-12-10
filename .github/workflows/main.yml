@@ -44,7 +44,7 @@ jobs:
           .c{background:var(--cd);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
           h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mu);margin:0 0 10px}
           .big{text-align:center}.big .n{font-size:40px;font-weight:700}
-          .mu{color:var(--mu);font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}
+          .mu{color:var(--mu);font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}.wr{color:var(--ac)}
           .g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
           .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
           label{display:block;font-size:13px;color:var(--mu)}
@@ -57,7 +57,7 @@ jobs:
           .pb i{display:block;height:100%;background:var(--ok)}
           .x{border:0;background:none;color:var(--mu);font-size:18px;padding:4px 8px}
           nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--cd);border-top:1px solid var(--bd);padding-bottom:max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px))}
-          nav button{flex:1;padding:12px 0;border:0;background:none;color:var(--mu);font-size:13px}
+          nav button{flex:1;padding:12px 0;border:0;background:none;color:var(--mu);font-size:12px}
           nav button.on{color:var(--ac);font-weight:700}
           nav span{display:block;font-size:20px}
           input[type=file]{display:none}
@@ -69,7 +69,7 @@ jobs:
           <script>
           var K="taxi2",S=null,tab=0,pend=-1,meta=null;
           try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
-          S=S||{};S.set=Object.assign({com:10,tax:4,cons:8,fuel:60,rent:0,wear:3,goal:5000},S.set||{});S.o=S.o||[];S.ss=S.ss||null;
+          S=S||{};S.set=Object.assign({com:10,tax:4,cons:8,fuel:60,rent:0,wear:3,goal:5000,norm:700,low:550,maxidle:120},S.set||{});S.zones=S.zones||{};S.o=S.o||[];S.ss=S.ss||null;
           function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
           function $(i){return document.getElementById(i)}
           function f(n){return Math.round(n).toLocaleString("ru-RU")+" ₽"}
@@ -84,11 +84,71 @@ jobs:
           function dayStats(ds){var a=stats(dayList(ds));if(a.n){a.r=S.set.rent;a.net-=a.r}return a}
           function row(l,v,cl){return '<div class="r"><span>'+l+'</span><span class="'+(cl||"")+'">'+v+'</span></div>'}
 
+          var MM=new Map();
+          function metrics(){MM=new Map();var l=S.o.filter(function(o){return !o.pre&&o.t}).sort(function(a,b){return a.t-b.t}),mx=(S.set.maxidle||120)*60000;
+           l.forEach(function(o,i){var n=l[i+1],k=calc(o),idle=null;
+            if(n){var g=(n.min?n.t-n.min*60000:n.t)-o.t;if(g>=0&&g<=mx)idle=Math.round(g/60000)}
+            var hr=o.min>0?(o.min+(idle||0))/60:0;
+            MM.set(o,{net:k.net,idle:idle,hrs:hr,rate:hr>0?k.net/hr:null,st:o.t-(o.min||0)*60000})});
+           return l}
+          function vd(r){return r==null?"mu":r>=S.set.norm?"ok":r>=S.set.low?"wr":"bad"}
+          function why(o){var m=MM.get(o);if(!m)return"";if(m.rate==null)return"нет времени поездки";if(m.idle===null)return"следующий заказ не найден, простой не учтён";if(m.idle>=25)return"после него простой "+m.idle+" мин";return m.rate<S.set.low?"мало за время поездки":""}
+          function rateTag(o){var m=MM.get(o);if(!m||m.rate==null)return"";var w=why(o);return '<b class="'+vd(m.rate)+'">● '+Math.round(m.rate)+' ₽/час</b>'+(w?' <span class="mu">'+esc(w)+'</span>':'')+'<br>'}
+          function rateLine(){var h=0,n=0;dayList(day(Date.now())).forEach(function(o){var m=MM.get(o);if(m&&m.hrs>0){h+=m.hrs;n+=m.net}});
+           return h>0?'<div class="'+vd(n/h)+'" style="margin-top:6px;font-weight:600">≈ '+Math.round(n/h)+' ₽/час · норма '+S.set.norm+'</div>':''}
+          function street(a){return String(a||"").replace(/[,\s]*(?:д\.?|дом|уч\.?|кв\.?|корп\.?|стр\.?)?\s*\d[\s\S]*$/i,"").toLowerCase().replace(/\s+/g," ").trim()}
+          function zoneOf(o){var k=street(o.to);return k?(S.zones[k]||"Без зоны"):"Без адреса"}
+          function sugg(k){return /станиц|посел|хутор|аул|снт|(^|\s)кп(\s|$)|ст-ца/.test(k)?"Пригород":""}
+          var UK=[];
+          function sz(i,v){v=String(v).trim();if(v){S.zones[UK[i]]=v;save();render()}}
+          function zstats(){var Z={},un={};
+           S.o.forEach(function(o){if(o.pre)return;var z=zoneOf(o),m=MM.get(o);
+            if(z==="Без зоны"){var k=street(o.to);un[k]=(un[k]||0)+1}
+            if(!m||m.rate==null||z==="Без зоны"||z==="Без адреса")return;
+            var a=Z[z]||(Z[z]={z:z,n:0,net:0,hrs:0,idle:0,ni:0,km:0});a.n++;a.net+=m.net;a.hrs+=m.hrs;a.km+=o.km;if(m.idle!=null){a.idle+=m.idle;a.ni++}});
+           return{Z:Object.keys(Z).map(function(k){return Z[k]}).sort(function(a,b){return b.net/b.hrs-a.net/a.hrs}),un:un}}
+          function vZones(){var r=zstats(),s=S.set,h="";
+           var rows=r.Z.map(function(a){var rt=a.net/a.hrs,thr="";
+            if(a.n>=5){var hv=a.hrs/a.n,kk=a.km/a.n,need=(s.norm*hv+kk*(s.cons/100*s.fuel+s.wear))/((1-s.com/100)*(1-s.tax/100));thr='<br><span class="mu">брать от ~'+(Math.ceil(need/50)*50)+' ₽</span>'}
+            else thr='<br><span class="mu">мало данных ('+a.n+' из 5)</span>';
+            return '<div class="r"><span><b>'+esc(a.z)+'</b> <span class="mu">'+a.n+' зак.'+(a.ni?', простой ~'+Math.round(a.idle/a.ni)+' мин':'')+'</span>'+thr+'</span><b class="'+vd(a.n>=5?rt:null)+'">● '+Math.round(rt)+' ₽/ч</b></div>'}).join("");
+           h+=rows?'<div class="c"><h2>Районы назначения</h2>'+rows+'</div>':'<div class="c mu">Пока нет данных по районам. Загрузите скриншоты заказов, затем укажите зону для каждого адреса ниже.</div>';
+           UK=Object.keys(r.un).sort(function(a,b){return r.un[b]-r.un[a]}).slice(0,12);
+           if(UK.length)h+='<div class="c"><h2>Укажите зону адреса</h2><datalist id="zl">'+Array.from(new Set(Object.values(S.zones))).map(function(z){return '<option value="'+esc(z)+'">'}).join("")+'</datalist>'
+            +UK.map(function(k,i){return '<label>'+esc(k)+' · '+r.un[k]+' зак.<input id="z'+i+'" list="zl" value="'+esc(sugg(k))+'" placeholder="например, ФМР"></label><button class="b s" style="margin:6px 0 12px;padding:10px" onclick="sz('+i+',$(\'z'+i+'\').value)">Сохранить зону</button>'}).join("")+'<div class="mu">Все адреса на этой улице получат эту зону.</div></div>';
+           if(Object.keys(S.zones).length)h+='<button class="b s" onclick="if(confirm(\'Сбросить все зоны?\')){S.zones={};save();render()}">Сбросить все зоны</button>';
+           return h}
+          function bk(title,fn){var G={};MM.forEach(function(m,o){if(m.rate==null)return;var k=fn(o,m),a=G[k]||(G[k]={k:k,n:0,net:0,hrs:0});a.n++;a.net+=m.net;a.hrs+=m.hrs});
+           var l=Object.keys(G).map(function(k){return G[k]}).filter(function(a){return a.n>=3}).sort(function(a,b){return b.net/b.hrs-a.net/a.hrs});
+           return l.length?'<div class="c"><h2>'+title+'</h2>'+l.map(function(a){var r=a.net/a.hrs;return row(esc(a.k)+' <span class="mu">'+a.n+' зак.</span>','<b class="'+vd(r)+'">● '+Math.round(r)+' ₽/ч</b>')}).join("")+'</div>':''}
+          function bkAll(){var DN=["Вс","Пн","Вт","Ср","Чт","Пт","Сб"];
+           var h=bk("По времени суток",function(o,m){var x=new Date(m.st).getHours();return x<6||x>=23?"Ночь 23–6":x<11?"Утро 6–11":x<17?"День 11–17":"Вечер 17–23"})
+           +bk("По дням недели",function(o){return DN[new Date(o.t).getDay()]})+bk("По тарифам",function(o){return o.tariff||"Без тарифа"});
+           return h||'<div class="c mu">Аналитика по времени и тарифам появится, когда накопится хотя бы по 3 заказа с известной длительностью</div>'}
+          function groupP(ps){var gs=[];
+           ps.forEach(function(p){var inc=p.income!=null?p.income:p.total;
+            if(inc==null){if(p.pre)gs.push(p);return}
+            var key=Math.round(inc*100),g=gs.filter(function(x){return x._k===key&&(!x.id||!p.id||x.id===p.id)&&(!x.t||!p.t||x.t===p.t)})[0];
+            if(g)merge(g,p);else{p._k=key;gs.push(p)}});
+           return gs}
+          function batchAdd(gs){var ad=0,dup=0,nd=0,sk=0,pr=0;
+           gs.forEach(function(o){var inc=o.income!=null?o.income:o.total;
+            if(o.sum==null&&inc!=null&&o.com!=null)o.sum=Math.round((inc+o.com+(o.ded||0))*100)/100;
+            if(o.sum==null&&inc!=null){o.sum=inc;if(o.com==null)o.com=0}
+            if(o.sum==null){sk++;return}
+            if(o.pre&&inc==null){pr++;return}
+            if(o.com==null&&inc!=null)o.com=Math.max(0,Math.round((o.sum-inc-(o.ded||0))*100)/100);
+            if(!o.t){nd++;return}
+            var n={t:o.t,sum:o.sum,km:o.km||0,min:o.min||0,com:o.com!=null?o.com:null,ded:o.ded||0,id:o.id||"",tariff:o.tariff||"",pay:o.pay||"",from:o.from||"",to:o.to||""};
+            if(S.o.some(function(x){return (n.id&&x.id===n.id)||(Math.abs(x.t-n.t)<60000&&x.sum===n.sum)})){dup++;return}
+            S.o.push(n);ad++});
+           S.o.sort(function(a,b){return a.t-b.t});save();tab=0;render();
+           $("oc").textContent="Добавлено заказов: "+ad+(dup?", уже были: "+dup:"")+(nd?", без даты пропущено: "+nd+" (нужен экран с датой)":"")+(pr?", заказов в пути пропущено: "+pr:"")+(sk?", не распознано: "+sk:"")}
           function render(){
-           var h="";meta=meta||null;
-           if(tab==0)h=vShift();else if(tab==1)h=vOrders();else if(tab==2)h=vHist();else h=vSet();
+           var h="";meta=meta||null;metrics();
+           if(tab==0)h=vShift();else if(tab==1)h=vOrders();else if(tab==2)h=vZones();else if(tab==3)h=vHist();else h=vSet();
            $("v").innerHTML=h;
-           $("nav").innerHTML=["🚕|Смена","📋|Заказы","📊|История","⚙️|Настройки"].map(function(x,i){var p=x.split("|");return '<button class="'+(i==tab?"on":"")+'" onclick="go('+i+')"><span>'+p[0]+'</span>'+p[1]+'</button>'}).join("");
+           $("nav").innerHTML=["🚕|Смена","📋|Заказы","🗺️|Районы","📊|История","⚙️|Настр."].map(function(x,i){var p=x.split("|");return '<button class="'+(i==tab?"on":"")+'" onclick="go('+i+')"><span>'+p[0]+'</span>'+p[1]+'</button>'}).join("");
            tick();showMeta();
           }
           function showMeta(){var e=$("mt");if(!e||!meta)return;var a=[];if(meta.pre)a.push("в пути");if(meta.tariff)a.push(meta.tariff);if(meta.pay)a.push(meta.pay);if(meta.t)a.push(fd(meta.t));if(meta.id)a.push("№"+meta.id);
@@ -99,7 +159,7 @@ jobs:
           function vShift(){
            var d=dayStats(day(Date.now())),g=S.set.goal,left=Math.max(0,g-d.net),pc=g>0?Math.min(100,Math.max(0,d.net/g*100)):0;
            return '<div class="c big"><div class="mu">Чистыми сегодня</div><div class="n '+(d.net>=0?"ok":"bad")+'">'+f(d.net)+'</div>'
-           +'<div class="pb"><i style="width:'+pc+'%"></i></div><div class="mu">'+(left>0?'До цели '+f(g)+' осталось '+f(left):'Цель '+f(g)+' выполнена 🎉')+'</div></div>'
+           +'<div class="pb"><i style="width:'+pc+'%"></i></div><div class="mu">'+(left>0?'До цели '+f(g)+' осталось '+f(left):'Цель '+f(g)+' выполнена 🎉')+rateLine()+'</div></div>'
            +'<div class="c"><div id="tm" class="mu" style="margin-bottom:6px"></div><button class="b s" style="margin:0" onclick="shift()">'+(S.ss?'Закончить смену':'Начать смену')+'</button></div>'
            +'<div class="c"><h2>Новый заказ</h2><div class="g"><label>Сумма, ₽<input id="s" type="number" inputmode="decimal"></label><label>Км<input id="k" type="number" inputmode="decimal"></label><label>Минут<input id="m" type="number" inputmode="decimal"></label></div>'
            +'<div class="g2" style="margin-top:8px"><label>Комиссия, ₽ (пусто = по %)<input id="cm" type="number" inputmode="decimal"></label><label>Автоплатежи, ₽<input id="dd" type="number" inputmode="decimal"></label></div><div id="mt" class="mu" style="margin-top:8px"></div>'
@@ -128,7 +188,7 @@ jobs:
            var l=S.o.slice().reverse().slice(0,40);
            if(!l.length)return '<div class="c mu">Заказов ещё нет</div>';
            return '<div class="c"><h2>Последние заказы</h2>'+l.map(function(o){var i=S.o.indexOf(o),k=calc(o);
-            return '<div class="r"><span>'+fd(o.t)+(o.tariff?' · '+esc(o.tariff):'')+' · '+f(o.sum)+(o.pre?' · предв.':'')+'<br><span class="mu">'+(o.km?o.km+' км'+(o.km>0?' · '+(k.net/o.km).toFixed(1)+' ₽/км':''):'км не указаны')+(o.min?', '+o.min+' мин':'')+(o.pay?' · '+esc(o.pay):'')+(o.from||o.to?'<br>'+esc(o.from||"?")+' → '+esc(o.to||"?"):'')+'</span></span><span><b class="'+(k.net>=0?"ok":"bad")+'">'+f(k.net)+'</b><button class="x" onclick="del('+i+')">'+(pend==i?'точно?':'✕')+'</button></span></div>'}).join("")+'</div>';
+            return '<div class="r"><span>'+fd(o.t)+(o.tariff?' · '+esc(o.tariff):'')+' · '+f(o.sum)+(o.pre?' · предв.':'')+'<br>'+rateTag(o)+'<span class="mu">'+(o.km?o.km+' км'+(o.km>0?' · '+(k.net/o.km).toFixed(1)+' ₽/км':''):'км не указаны')+(o.min?', '+o.min+' мин':'')+(o.pay?' · '+esc(o.pay):'')+(o.from||o.to?'<br>'+(o.from?esc(o.from)+' ':'')+'→ '+esc(o.to||"?"):'')+'</span></span><span><b class="'+(k.net>=0?"ok":"bad")+'">'+f(k.net)+'</b><button class="x" onclick="del('+i+')">'+(pend==i?'точно?':'✕')+'</button></span></div>'}).join("")+'</div>';
           }
           function del(i){if(pend==i){S.o.splice(i,1);pend=-1;save()}else pend=i;render()}
 
@@ -141,7 +201,7 @@ jobs:
            var wk=0,w7=Date.now()-7*864e5;keys.forEach(function(k){if(new Date(k).getTime()>=w7)wk+=dayStats(k).net});
            return '<div class="c"><h2>Итоги</h2>'+row("За 7 дней",f(wk))+row("За месяц",f(ms))+row("Выручка за месяц",f(mg))+row("Рабочих дней в месяце",dn)
            +(best?row("Лучший день",best.k.slice(8)+"."+best.k.slice(5,7)+" · "+f(best.net))+row("Худший день",worst.k.slice(8)+"."+worst.k.slice(5,7)+" · "+f(worst.net)):"")+'</div>'
-           +(rows?'<div class="c"><h2>По дням</h2>'+rows+'</div>':'<div class="c mu">История пока пуста</div>')
+           +bkAll()+(rows?'<div class="c"><h2>По дням</h2>'+rows+'</div>':'<div class="c mu">История пока пуста</div>')
            +'<label class="b s" style="color:var(--tx);font-size:16px">⬆️ Импорт CSV (отчёт парка)<input type="file" accept=".csv,.txt" onchange="imp(this.files[0])"></label>'
            +'<button class="b s" onclick="exp()">⬇️ Выгрузить заказы в CSV</button><div id="im" class="mu" style="margin-top:8px"></div>';
           }
@@ -160,7 +220,7 @@ jobs:
            S.o.sort(function(a,b){return a.t-b.t});save();render();$("im").textContent="Добавлено заказов: "+n};r.readAsText(file)}
 
           function vSet(){
-           var F=[["com","Комиссия сервиса и парка, %"],["tax","Налог, % (с дохода после комиссии)"],["cons","Расход, л на 100 км"],["fuel","Цена бензина, ₽/л"],["rent","Аренда авто, ₽ за день"],["wear","Износ и ТО, ₽ за км"],["goal","Цель на день, ₽ чистыми"]];
+           var F=[["com","Комиссия сервиса и парка, %"],["tax","Налог, % (с дохода после комиссии)"],["cons","Расход, л на 100 км"],["fuel","Цена бензина, ₽/л"],["rent","Аренда авто, ₽ за день"],["wear","Износ и ТО, ₽ за км"],["goal","Цель на день, ₽ чистыми"],["norm","Норма, ₽ чистыми в час"],["low","Нижняя граница «среднего», ₽/час"],["maxidle","Простой дольше, мин, считать перерывом"]];
            return '<div class="c"><h2>Настройки</h2><div class="g2">'+F.map(function(x){return '<label>'+x[1]+'<input type="number" inputmode="decimal" value="'+S.set[x[0]]+'" oninput="st(\''+x[0]+'\',this.value)"></label>'}).join("")+'</div></div>'
            +'<button class="b s" onclick="if(confirm(\'Удалить все заказы?\')){S.o=[];save();render()}">Удалить все заказы</button>';
           }
@@ -205,9 +265,9 @@ jobs:
              errorHandler:function(x){var y=$("oc");if(y)y.textContent="Ошибка: "+(x&&x.message||x)},
              logger:function(m){window.LST=m.status;var x=$("oc");if(x)x.textContent=m.status==="recognizing text"?"Распознаю… "+Math.round(m.progress*100)+"%":"Подготовка: "+m.status+" "+Math.round((m.progress||0)*100)+"%"}}),
              new Promise(function(_,rej){setTimeout(function(){rej(new Error("слишком долго, последний шаг: "+(window.LST||"нет данных")))},150000)})]);
-            var o={};
-            for(var i=0;i<arr.length;i++){var r=await wk.recognize(arr[i]);merge(o,parseOrder(r.data.text))}
-            done(o)
+            var ps=[];
+            for(var i=0;i<arr.length;i++){var r=await wk.recognize(arr[i]);ps.push(parseOrder(r.data.text));var q=$("oc");if(q&&arr.length>1)q.textContent="Распознано "+(i+1)+" из "+arr.length}
+            var gs=groupP(ps);if(gs.length>1)batchAdd(gs);else done(gs[0]||ps[0]||{})
            }catch(x){wk=null;var y=$("oc");if(y)y.textContent="Ошибка распознавания: "+(x&&x.message||x)}}
           function done(o){
            tab=0;render();var e=$("oc");
