@@ -928,8 +928,8 @@ jobs:
           public class MainActivity extends BridgeActivity {
               @Override
               public void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
                   registerPlugin(TaxiPlugin.class);
+                  super.onCreate(savedInstanceState);
               }
           }
           JAVA_EOF
@@ -1437,6 +1437,8 @@ jobs:
           gunzip -c node_modules/@tesseract.js-data/rus/4.0.0_best_int/rus.traineddata.gz > www/ocr/lang/rus.traineddata
           npx cap add android
           npx cap sync android
+          mkdir -p android/app/src/main/assets
+          printf '%s\n' '[{"pkg":"app.taxi.income.TaxiPlugin","classpath":"app.taxi.income.TaxiPlugin"}]' > android/app/src/main/assets/capacitor.plugins.json
           python3 setup.py
 
       - name: Build APK
