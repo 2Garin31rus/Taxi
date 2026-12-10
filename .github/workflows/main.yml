@@ -91,7 +91,7 @@ jobs:
            $("nav").innerHTML=["🚕|Смена","📋|Заказы","📊|История","⚙️|Настройки"].map(function(x,i){var p=x.split("|");return '<button class="'+(i==tab?"on":"")+'" onclick="go('+i+')"><span>'+p[0]+'</span>'+p[1]+'</button>'}).join("");
            tick();showMeta();
           }
-          function showMeta(){var e=$("mt");if(!e||!meta)return;var a=[];if(meta.tariff)a.push(meta.tariff);if(meta.pay)a.push(meta.pay);if(meta.t)a.push(fd(meta.t));if(meta.id)a.push("№"+meta.id);
+          function showMeta(){var e=$("mt");if(!e||!meta)return;var a=[];if(meta.pre)a.push("в пути");if(meta.tariff)a.push(meta.tariff);if(meta.pay)a.push(meta.pay);if(meta.t)a.push(fd(meta.t));if(meta.id)a.push("№"+meta.id);
            e.innerHTML=esc(a.join(" · "))+(meta.from||meta.to?"<br>"+esc(meta.from||"?")+" → "+esc(meta.to||"?"):"")}
           function fd(t){var d=new Date(t);return p2(d.getDate())+"."+p2(d.getMonth()+1)+" "+p2(d.getHours())+":"+p2(d.getMinutes())}
           function go(i){tab=i;pend=-1;render()}
@@ -117,14 +117,18 @@ jobs:
            var t=meta&&meta.t?meta.t:Date.now(),cr=String($("cm").value).trim();
            if(meta&&S.o.some(function(x){return meta.id?x.id===meta.id:Math.abs(x.t-t)<60000&&x.sum===s})){$("oc").textContent="Такой заказ уже добавлен";return}
            var o={t:t,sum:s,km:num("k"),min:num("m"),com:cr===""?null:num("cm"),ded:num("dd")};
-           if(meta){o.id=meta.id||"";o.tariff=meta.tariff||"";o.pay=meta.pay||"";o.from=meta.from||"";o.to=meta.to||""}
-           S.o.push(o);S.o.sort(function(a,b){return a.t-b.t});meta=null;save();render()}
+           var pre=meta&&meta.pre,rp=false;
+           if(meta){o.id=meta.id||"";o.tariff=meta.tariff||"";o.pay=meta.pay||"";o.from=meta.from||"";o.to=meta.to||"";if(pre)o.pre=1}
+           if(pre&&S.o.some(function(x){return x.pre&&x.sum===s&&x.to===o.to&&Math.abs(x.t-t)<36e5})){$("oc").textContent="Такой заказ в пути уже добавлен";return}
+           if(meta&&!pre){var bi=-1,bd=216e5;S.o.forEach(function(x,i){if(x.pre&&(!x.tariff||!o.tariff||x.tariff.slice(0,4)===o.tariff.slice(0,4))){var d=Math.abs(x.t-t);if(d<bd){bd=d;bi=i}}});
+            if(bi>=0){var q=S.o.splice(bi,1)[0];if(!o.km&&q.km)o.km=q.km;if(!o.min&&q.min)o.min=q.min;rp=true}}
+           S.o.push(o);S.o.sort(function(a,b){return a.t-b.t});meta=null;save();render();if(rp)$("oc").textContent="Предварительная запись заменена итоговой"}
 
           function vOrders(){
            var l=S.o.slice().reverse().slice(0,40);
            if(!l.length)return '<div class="c mu">Заказов ещё нет</div>';
            return '<div class="c"><h2>Последние заказы</h2>'+l.map(function(o){var i=S.o.indexOf(o),k=calc(o);
-            return '<div class="r"><span>'+fd(o.t)+(o.tariff?' · '+esc(o.tariff):'')+' · '+f(o.sum)+'<br><span class="mu">'+(o.km?o.km+' км'+(o.km>0?' · '+(k.net/o.km).toFixed(1)+' ₽/км':''):'км не указаны')+(o.min?', '+o.min+' мин':'')+(o.pay?' · '+esc(o.pay):'')+(o.from||o.to?'<br>'+esc(o.from||"?")+' → '+esc(o.to||"?"):'')+'</span></span><span><b class="'+(k.net>=0?"ok":"bad")+'">'+f(k.net)+'</b><button class="x" onclick="del('+i+')">'+(pend==i?'точно?':'✕')+'</button></span></div>'}).join("")+'</div>';
+            return '<div class="r"><span>'+fd(o.t)+(o.tariff?' · '+esc(o.tariff):'')+' · '+f(o.sum)+(o.pre?' · предв.':'')+'<br><span class="mu">'+(o.km?o.km+' км'+(o.km>0?' · '+(k.net/o.km).toFixed(1)+' ₽/км':''):'км не указаны')+(o.min?', '+o.min+' мин':'')+(o.pay?' · '+esc(o.pay):'')+(o.from||o.to?'<br>'+esc(o.from||"?")+' → '+esc(o.to||"?"):'')+'</span></span><span><b class="'+(k.net>=0?"ok":"bad")+'">'+f(k.net)+'</b><button class="x" onclick="del('+i+')">'+(pend==i?'точно?':'✕')+'</button></span></div>'}).join("")+'</div>';
           }
           function del(i){if(pend==i){S.o.splice(i,1);pend=-1;save()}else pend=i;render()}
 
@@ -168,7 +172,7 @@ jobs:
           var NUM="[^\\d\\n]*?(\\d[\\d \\u00a0\\u202f]*(?:[.,]\\d{1,2})?)";
           function parseOrder(t){
            t=t.replace(/[\u2212\u2013\u2014]/g,"-");var o={};
-           o.sum=nm(t,new RegExp("пассажир[а-я]*"+NUM,"i"));
+           o.sum=nm(t,new RegExp("Оплата\\s+от\\s+пассажир[а-я]*"+NUM,"i"));
            o.com=nm(t,new RegExp("Комисси[а-я]*"+NUM,"i"));
            o.ded=nm(t,new RegExp("Автоплатеж[а-я]*"+NUM,"i"));
            o.income=nm(t,new RegExp("Ваш\\s+доход"+NUM,"i"));
@@ -180,9 +184,15 @@ jobs:
            var tf=t.match(/Тариф[ \t]+([\p{L}][\p{L}+ ]*)/u);if(tf)o.tariff=tf[1].trim();
            var m=t.match(/(\d{1,2})\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)[^\n]*?(\d{1,2})[:.](\d{2})[ \t]*[^\p{L}\d\n]*[ \t]*([\p{L}][\p{L}+ ]*)?/iu);
            if(m){var n=new Date(),y=n.getFullYear(),d=new Date(y,MON[m[2].toLowerCase()],+m[1],+m[3],+m[4]);if(d-n>864e5)d=new Date(y-1,d.getMonth(),d.getDate(),d.getHours(),d.getMinutes());o.t=d.getTime();if(m[5]&&!o.tariff)o.tariff=m[5].trim()}
-           if(/Безналичн/i.test(t))o.pay="Безнал";else if(/Наличн/i.test(t))o.pay="Наличные";
+           if(/Безналичн|Оплата\s+карто/i.test(t))o.pay="Безнал";else if(/Наличн/i.test(t))o.pay="Наличные";
            var a=t.match(/(?:^|[\s])Откуда[ \t]*\n+[ \t]*([^\n]+)/),b=t.match(/(?:^|[\s])Куда[ \t]*\n+[ \t]*([^\n]+)/);
            if(a)o.from=a[1].trim();if(b)o.to=b[1].trim();
+           var sp=nm(t,new RegExp("Стоимость\\s+поездки"+NUM,"i"));
+           o.pre=/Завершить/.test(t)&&sp!=null&&o.income==null&&o.total==null&&o.sum==null;
+           if(o.pre){o.sum=sp;
+            var L=t.split("\n"),ix=L.findIndex(function(l){return /Оплата\s+(карто|налич)/i.test(l)});
+            for(var j=ix-1;ix>0&&j>=0;j--){var l=L[j].trim();if(/\d{1,2}:\d{2}$/.test(l)&&/\p{L}{4,}/u.test(l)){var w=l.replace(/\s*\d{1,2}:\d{2}$/,"").split(/\s+/);while(w.length>1&&/^[^\p{Ll}]{1,4}$/u.test(w[0]))w.shift();if(!o.to)o.to=w.join(" ");break}}
+            var tm=t.match(/(Комфорт\+|Комфорт|Эконом|Бизнес|Премьер|Элит|Минивэн|Детский|Доставка|Курьер|Грузовой|Экспресс)/);if(tm&&!o.tariff)o.tariff=tm[1]}
            return o}
           function merge(a,b){for(var k in b)if(a[k]==null||a[k]==="")a[k]=b[k];return a}
           async function ocr(fl){
@@ -207,8 +217,9 @@ jobs:
            if(o.sum==null){e.textContent="Сумму найти не удалось. Загрузите экран завершённого заказа с блоком «Расчёт стоимости»";return}
            if(o.com==null&&inc!=null)o.com=Math.max(0,Math.round((o.sum-inc-(o.ded||0))*100)/100);
            $("s").value=o.sum;$("k").value=o.km||"";$("m").value=o.min||"";$("cm").value=o.com!=null?o.com:"";$("dd").value=o.ded||"";
-           meta={t:o.t,id:o.id,tariff:o.tariff,pay:o.pay,from:o.from,to:o.to};showMeta();
-           e.textContent="Проверьте данные и нажмите «Добавить заказ»"+(o.km?"":". Расстояния на этом экране нет, введите км вручную")}
+           var pre=!!o.pre&&inc==null;
+           meta={t:o.t,id:o.id,pre:pre,tariff:o.tariff,pay:o.pay,from:o.from,to:o.to};showMeta();
+           e.textContent=pre?"Заказ в пути: сумма предварительная, комиссия по проценту из настроек. После завершения загрузите итоговые скриншоты, запись обновится. Км введите вручную.":"Проверьте данные и нажмите «Добавить заказ»"+(o.km?"":". Расстояния на этом экране нет, введите км вручную")}
 
           render();
           if(location.search.indexOf("shared=1")>-1&&window.caches){caches.open("shared").then(function(c){return c.match("shared-img")}).then(function(r){return r&&r.blob()}).then(function(b){if(b)ocr(b)});history.replaceState(null,"","./")}
