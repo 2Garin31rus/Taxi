@@ -20,7 +20,7 @@ jobs:
         run: |
           mkdir -p app/www app/native
           cat > app/package.json <<'EOF'
-          {"name":"taxi-income","version":"1.4.0","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}
+          {"name":"taxi-income","version":"1.4.1","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}
           EOF
           cat > app/capacitor.config.json <<'EOF'
           {"appId":"app.taxi.income","appName":"Такси доход","webDir":"www"}
@@ -138,7 +138,6 @@ jobs:
             return /станиц|посел|хутор|аул|снт|(^|\s)кп(\s|$)|ст-ца/.test(k)?"Пригород":"";
           }
 
-          /* Строит модели прогноза по зонам и тарифам на основе истории завершённых поездок */
           function buildPriceModels(){
             var byZone={}, byTariff={};
             var valid=S.o.filter(function(o){return !o.pre && Number(o.sum)>0});
@@ -851,17 +850,10 @@ jobs:
           </html>
           EOF
           cat > app/setup.py <<'EOF'
-          import base64, os, re, shutil
+          import os, re, shutil
           a = "android/app/"
-          open(a + "debug.keystore", "wb").write(base64.b64decode(open("debug.keystore.b64").read()))
           g = open(a + "build.gradle", encoding="utf-8").read()
-          if "signingConfigs" not in g:
-              g = g.replace(
-                  "    buildTypes {",
-                  "    signingConfigs {\n        debug {\n            storeFile file('debug.keystore')\n            storePassword 'android'\n            keyAlias 'androiddebugkey'\n            keyPassword 'android'\n        }\n    }\n    buildTypes {",
-                  1,
-              )
-          g = re.sub(r"versionCode \d+", "versionCode " + os.environ.get("RUN", "2"), g, 1)
+          g = re.sub(r"versionCode \d+", "versionCode " + os.environ.get("RUN", "3"), g, 1)
           open(a + "build.gradle", "w", encoding="utf-8").write(g)
 
           r = a + "src/main/res/"
@@ -910,9 +902,6 @@ jobs:
           '''
               mt = mt.replace("</application>", svc + "    </application>")
               open(mf, "w", encoding="utf-8").write(mt)
-          EOF
-          cat > app/debug.keystore.b64 <<'EOF'
-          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
           EOF
           cat > app/native/MainActivity.java <<'EOF'
           package app.taxi.income;
@@ -1355,7 +1344,6 @@ jobs:
                   return m.find() ? m.group(1) : "";
               }
 
-              /** Ищет адрес точки Б (ниже точки А или последний адрес на экране). */
               public static String destB(List<Item> items) {
                   Item bNode = null;
                   Item lastAddr = null;
