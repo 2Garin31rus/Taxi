@@ -27,7 +27,7 @@ jobs:
           set -e
           mkdir -p app/www app/native
 
-          printf '%s\n' '{"name":"taxi-income","version":"1.4.3","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
+          printf '%s\n' '{"name":"taxi-income","version":"1.4.4","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
           printf '%s\n' '{"appId":"app.taxi.income","appName":"Такси доход","webDir":"www"}' > app/capacitor.config.json
 
           cat <<'HTML_EOF' > app/www/index.html
@@ -128,19 +128,38 @@ jobs:
           }
           function row(l,v,cl){return '<div class="r"><span>'+l+'</span><span class="'+(cl||"")+'">'+v+'</span></div>'}
 
-          function street(a){
-            return String(a||"")
-              .replace(/[,\s]*(?:д\.?|дом|уч\.?|кв\.?|корп\.?|стр\.?)?\s*\d[\s\S]*$/i,"")
-              .toLowerCase()
+          function cleanAddrPart(part){
+            return String(part||"")
+              .replace(/\b(?:внутригородской\s+округ|городской\s+округ|микрорайон|мкр\.?|район|р-н|округ)\b[^,]*/gi,"")
+              .replace(/[,\s]*(?:д\.?|дом|уч\.?|кв\.?|корп\.?|стр\.?|литер|лит\.?)\s*\d[\s\S]*$/i,"")
               .replace(/\s+/g," ")
               .trim();
           }
+
+          function street(a){
+            var raw=String(a||"").trim();
+            if(!raw)return "";
+            var parts=raw.split(",").map(function(p){return p.trim()}).filter(Boolean);
+            var streetRe=/\b(?:ул\.?|улица|проспект|пр-кт|просп\.?|переулок|пер\.?|шоссе|ш\.|бульвар|б-р|проезд|площадь|пл\.|набережная|наб\.|аллея|тупик|тракт|снт|ст-ца|станица|хутор|х\.|посёлок|поселок|пос\.?)\b/i;
+            var chosen="";
+            for(var i=0;i<parts.length;i++){
+              if(streetRe.test(parts[i]) && !/внутригородской\s+округ/i.test(parts[i])){
+                chosen=cleanAddrPart(parts[i]);
+                if(chosen)break;
+              }
+            }
+            if(!chosen){
+              chosen=cleanAddrPart(parts[0]||raw);
+            }
+            return chosen.toLowerCase().replace(/\s+/g," ").trim();
+          }
+
           function zoneOf(o){
             var k=street(o.to);
             return k?(S.zones[k]||"Без зоны"):"Без адреса";
           }
           function sugg(k){
-            return /станиц|посел|хутор|аул|снт|(^|\s)кп(\s|$)|ст-ца/.test(k)?"Пригород":"";
+            return /станиц|посел|хутор|аул|снт|(^|\s)кп(\s|$)|ст-ца|^х\.|\sх\./i.test(k)?"Пригород":"";
           }
 
           function buildPriceModels(){
@@ -291,14 +310,14 @@ jobs:
               }
               var parsed=q.map(function(x){
                 var p=parseOrder(x.text||"");
-                if(!p.t && x.ts)p.t=Number(x.ts);
+                p._ts=Number(x.ts)||Date.now();
                 return p;
               });
               batchAdd(groupP(parsed),!manual);
             }).catch(function(){});
           }
           document.addEventListener("visibilitychange",function(){if(!document.hidden)importDumps(false)});
-          setInterval(function(){if(!document.hidden){if(!TX)TX=resolveTaxiPlugin();if(TX)importDumps(false)}},4000);
+          setInterval(function(){if(!document.hidden){if(!TX)TX=resolveTaxiPlugin();if(TX)importDumps(false)}},3500);
 
           var MM=new Map();
           function metrics(){
@@ -411,14 +430,25 @@ jobs:
             return h||'<div class="c mu">Аналитика по времени и тарифам появится, когда накопится хотя бы по 3 заказа с известной длительностью</div>';
           }
 
+          function refTime(o){
+            return Number(o._ts)||Number(o.t)||Date.now();
+          }
+
           function sameOrderGroup(x,p){
-            if(x.id && p.id && x.id===p.id)return true;
-            var xInc=x.income!=null?x.income:x.total;
-            var pInc=p.income!=null?p.income:p.total;
-            var sameInc=(xInc!=null && pInc!=null && Math.abs(Number(xInc)-Number(pInc))<0.5);
-            var sameSum=(x.sum!=null && p.sum!=null && Math.abs(Number(x.sum)-Number(p.sum))<0.5);
-            var timeOk=(!x.t || !p.t || Math.abs(x.t-p.t)<3600000);
-            return (sameInc || sameSum) && timeOk;
+            if(x.id && p.id && String(x.id)===String(p.id))return true;
+            var timeClose=Math.abs(refTime(x)-refTime(p))<25*60000;
+            if(!timeClose)return false;
+            var xVals=[x.sum,x.income,x.total].filter(function(v){return v!=null && isFinite(Number(v))}).map(Number);
+            var pVals=[p.sum,p.income,p.total].filter(function(v){return v!=null && isFinite(Number(v))}).map(Number);
+            for(var i=0;i<xVals.length;i++){
+              for(var j=0;j<pVals.length;j++){
+                if(Math.abs(xVals[i]-pVals[j])<1.0)return true;
+              }
+            }
+            if((p.id || p.km || p.min || p.com || p.ded) && (x.from || x.to || x.sum!=null || x.income!=null)){
+              return true;
+            }
+            return false;
           }
 
           function groupP(ps){
@@ -426,15 +456,44 @@ jobs:
             ps.forEach(function(raw){
               var p=Object.assign({},raw);
               var inc=p.income!=null?p.income:p.total;
-              if(inc==null && p.sum==null && !p.id && !p.km && !p.min && !p.com && !p.ded){
+              if(inc==null && p.sum==null && !p.id && !p.km && !p.min && !p.com && !p.ded && !p.from && !p.to){
                 if(p.pre)gs.push(p);
                 return;
               }
               var g=gs.filter(function(x){return sameOrderGroup(x,p)})[0];
-              if(g)merge(g,p);
-              else gs.push(p);
+              if(g){
+                mergeRich(g,p);
+              } else {
+                gs.push(p);
+              }
             });
             return gs;
+          }
+
+          function mergeRich(ex,n){
+            var changed=false;
+            var nInc=n.income!=null?n.income:n.total;
+            if(n.id && ex.id!==n.id){ex.id=n.id;changed=true}
+            if(n.t && (!ex.t || (n._fromExplicitDate && !ex._fromExplicitDate))){ex.t=n.t;if(n._fromExplicitDate)ex._fromExplicitDate=true;changed=true}
+            if(n.sum!=null && Number(n.sum)>0){
+              if(ex.pre || ex.sum==null || (n.com!=null && Number(n.com)>0 && Math.abs(Number(ex.sum)-Number(n.sum))>0.5)){
+                if(Math.abs(Number(ex.sum||0)-Number(n.sum))>0.01){ex.sum=Number(n.sum);changed=true}
+              }
+            } else if(nInc!=null && Number(nInc)>0 && (ex.sum==null || Number(ex.sum)<=0)){
+              ex.sum=Number(nInc);changed=true;
+            }
+            if(n.km!=null && Number(n.km)>0 && Math.abs(Number(ex.km||0)-Number(n.km))>0.01){ex.km=Number(n.km);changed=true}
+            if(n.min!=null && Number(n.min)>0 && Number(ex.min||0)!==Number(n.min)){ex.min=Number(n.min);changed=true}
+            if(n.com!=null && Number(n.com)>=0 && (ex.com==null || Number(ex.com)===0 || Math.abs(Number(ex.com)-Number(n.com))>0.01)){ex.com=Number(n.com);changed=true}
+            if(n.ded!=null && Number(n.ded)>0 && Math.abs(Number(ex.ded||0)-Number(n.ded))>0.01){ex.ded=Number(n.ded);changed=true}
+            if(n.tariff && (!ex.tariff || ex.tariff.length<n.tariff.length)){ex.tariff=n.tariff;changed=true}
+            if(n.pay && !ex.pay){ex.pay=n.pay;changed=true}
+            if(n.source && !ex.source){ex.source=n.source;changed=true}
+            if(n.from && (!ex.from || ex.from.length<n.from.length)){ex.from=n.from;changed=true}
+            if(n.to && (!ex.to || ex.to.length<n.to.length)){ex.to=n.to;changed=true}
+            if(n._ts && (!ex._ts || Number(n._ts)>Number(ex._ts)))ex._ts=Number(n._ts);
+            if(ex.pre && !n.pre && (n.com!=null || nInc!=null || n.id || n.km>0)){delete ex.pre;changed=true}
+            return changed;
           }
 
           function finalizeParsed(o){
@@ -442,8 +501,29 @@ jobs:
             if(o.sum==null && inc!=null && o.com!=null)o.sum=Math.round((inc+o.com+(o.ded||0))*100)/100;
             if(o.sum==null && inc!=null){o.sum=inc;if(o.com==null)o.com=0}
             if(o.sum!=null && o.com==null && inc!=null)o.com=Math.max(0,Math.round((o.sum-inc-(o.ded||0))*100)/100);
-            if(!o.t)o.t=Date.now();
+            if(!o.t)o.t=Number(o._ts)||Date.now();
             return o;
+          }
+
+          function findMatchingOrderIdx(n){
+            if(n.id){
+              var byId=S.o.findIndex(function(x){return x.id && String(x.id)===String(n.id)});
+              if(byId>=0)return byId;
+            }
+            var nRef=Number(n._ts)||Number(n.t)||Date.now();
+            var nInc=n.income!=null?n.income:n.total;
+            return S.o.findIndex(function(x){
+              var xRef=Number(x._ts)||Number(x.t)||0;
+              var dt=Math.abs(xRef-nRef);
+              if(dt>25*60000)return false;
+              var xInc=x.income!=null?x.income:x.total;
+              if(Math.abs(Number(x.sum||0)-Number(n.sum||0))<1.0)return true;
+              if(nInc!=null && Math.abs(Number(x.sum||0)-Number(nInc))<1.0)return true;
+              if(xInc!=null && Math.abs(Number(n.sum||0)-Number(xInc))<1.0)return true;
+              if(x.to && n.to && street(x.to)===street(n.to) && dt<10*60000)return true;
+              if((n.km>0 || n.min>0 || (n.com!=null && n.com>0)) && dt<5*60000)return true;
+              return false;
+            });
           }
 
           function batchAdd(gs,q){
@@ -451,11 +531,13 @@ jobs:
             gs.forEach(function(raw){
               var o=finalizeParsed(Object.assign({},raw));
               var inc=o.income!=null?o.income:o.total;
-              if(o.sum==null){sk++;return}
+              if(o.sum==null && !(o.km>0 || o.min>0 || o.id)){sk++;return}
               if(o.pre&&inc==null){pr++;return}
               var n={
                 t:o.t,
-                sum:o.sum,
+                _ts:Number(o._ts)||o.t||Date.now(),
+                _fromExplicitDate:!!o._fromExplicitDate,
+                sum:o.sum!=null?o.sum:0,
                 km:o.km||0,
                 min:o.min||0,
                 com:o.com!=null?o.com:null,
@@ -467,25 +549,12 @@ jobs:
                 from:o.from||"",
                 to:o.to||""
               };
-              var existingIdx=S.o.findIndex(function(x){
-                return (n.id && x.id===n.id) || (Math.abs(x.t-n.t)<120000 && Math.abs(Number(x.sum)-Number(n.sum))<0.5);
-              });
+              var existingIdx=findMatchingOrderIdx(n);
               if(existingIdx>=0){
-                var ex=S.o[existingIdx];
-                var changed=false;
-                if(!ex.id && n.id){ex.id=n.id;changed=true}
-                if(!ex.km && n.km){ex.km=n.km;changed=true}
-                if(!ex.min && n.min){ex.min=n.min;changed=true}
-                if((ex.com==null || ex.com===0) && n.com!=null && n.com>0){ex.com=n.com;changed=true}
-                if(!ex.ded && n.ded){ex.ded=n.ded;changed=true}
-                if(!ex.tariff && n.tariff){ex.tariff=n.tariff;changed=true}
-                if(!ex.pay && n.pay){ex.pay=n.pay;changed=true}
-                if(!ex.source && n.source){ex.source=n.source;changed=true}
-                if(!ex.from && n.from){ex.from=n.from;changed=true}
-                if(!ex.to && n.to){ex.to=n.to;changed=true}
-                if(changed)upd++;
+                if(mergeRich(S.o[existingIdx],n))upd++;
                 return;
               }
+              if(!(n.sum>0))return;
               S.o.push(n);ad++;
             });
             if(q&&!ad&&!upd)return;
@@ -551,7 +620,7 @@ jobs:
           function add(){
             var s=num("s");if(!(s>0)){var oc=$("oc");if(oc)oc.textContent="Введите сумму заказа";return}
             var t=meta&&meta.t?meta.t:Date.now(),cr=String($("cm").value).trim();
-            var o={t:t,sum:s,km:num("k"),min:num("m"),com:cr===""?null:num("cm"),ded:num("dd")};
+            var o={t:t,_ts:Date.now(),sum:s,km:num("k"),min:num("m"),com:cr===""?null:num("cm"),ded:num("dd")};
             var pre=meta&&meta.pre,rp=false;
             if(meta){
               o.id=meta.id||"";o.tariff=meta.tariff||"";o.pay=meta.pay||"";
@@ -582,23 +651,9 @@ jobs:
                 rp=true;
               }
             }
-            var existingIdx=S.o.findIndex(function(x){
-              return (o.id && x.id===o.id) || (Math.abs(x.t-t)<120000 && Math.abs(Number(x.sum)-s)<0.5);
-            });
+            var existingIdx=findMatchingOrderIdx(o);
             if(existingIdx>=0){
-              var ex=S.o[existingIdx];
-              ex.sum=o.sum;
-              if(o.km)ex.km=o.km;
-              if(o.min)ex.min=o.min;
-              if(o.com!=null)ex.com=o.com;
-              if(o.ded)ex.ded=o.ded;
-              if(o.id)ex.id=o.id;
-              if(o.tariff)ex.tariff=o.tariff;
-              if(o.pay)ex.pay=o.pay;
-              if(o.source)ex.source=o.source;
-              if(o.from)ex.from=o.from;
-              if(o.to)ex.to=o.to;
-              delete ex.pre;
+              mergeRich(S.o[existingIdx],o);
               meta=null;S.o.sort(function(a,b){return a.t-b.t});save();render();
               var oc3=$("oc");if(oc3)oc3.textContent="Существующий заказ обновлён";
               return;
@@ -762,6 +817,7 @@ jobs:
               var n=new Date(),y=n.getFullYear(),d=new Date(y,MON[m[2].toLowerCase()],+m[1],+m[3],+m[4]);
               if(d-n>864e5)d=new Date(y-1,d.getMonth(),d.getDate(),d.getHours(),d.getMinutes());
               o.t=d.getTime();
+              o._fromExplicitDate=true;
               if(m[5]&&!o.tariff)o.tariff=m[5].trim();
             }
             var payLine=t.match(/(?:^|\n)\s*Оплата\s*\n+\s*([^\n]+)/i);
@@ -770,8 +826,10 @@ jobs:
             else if(/Наличн/i.test(t))o.pay="Наличные";
             var srcLine=t.match(/Чей\s+заказ[^\n]*?\n+\s*([^\n]+)|Чей\s+заказ[ \t]+([^\n]+)/i);
             if(srcLine)o.source=(srcLine[1]||srcLine[2]||"").trim();
-            var a=t.match(/(?:^|[\s])Откуда[ \t]*\n+[ \t]*([^\n]+)/),b=t.match(/(?:^|[\s])Куда[ \t]*\n+[ \t]*([^\n]+)/);
-            if(a)o.from=a[1].trim();if(b)o.to=b[1].trim();
+            var a=t.match(/(?:^|[\s])Откуда[ \t]*\n+([\s\S]*?)(?=\n\s*Куда\b|\n\s*Завершен|\n\s*Ваш\s+доход|\n\s*Расч[её]т\s+стоимости|\n\s*Детали\s+заказа|$)/i);
+            var b=t.match(/(?:^|[\s])Куда[ \t]*\n+([\s\S]*?)(?=\n\s*Завершен|\n\s*Ваш\s+доход|\n\s*Расч[её]т\s+стоимости|\n\s*Детали\s+заказа|$)/i);
+            if(a)o.from=a[1].replace(/\s*\n+\s*/g,", ").replace(/\s+/g," ").trim();
+            if(b)o.to=b[1].replace(/\s*\n+\s*/g,", ").replace(/\s+/g," ").trim();
             var sp=nm(t,new RegExp("Стоимость\\s+поездки"+NUM,"i"));
             o.pre=/Завершить/.test(t)&&sp!=null&&o.income==null&&o.total==null&&o.sum==null;
             if(o.pre){
@@ -1215,7 +1273,7 @@ jobs:
                       o.put("h", hs);
                       o.put("text", text);
                       a.put(o);
-                      while (a.length() > 80) a.remove(0);
+                      while (a.length() > 120) a.remove(0);
                       sp.edit().putString("queue", a.toString()).apply();
                   } catch (Exception ignored) {
                   }
@@ -1297,7 +1355,8 @@ jobs:
               static final Pattern MIN_PAT = Pattern.compile("(\\d+)\\s*мин");
               static final Pattern TARIFF_PAT = Pattern.compile("(Комфорт\\+|Комфорт|Эконом|Бизнес|Премьер|Элит|Минивэн|Детский|Доставка|Курьер|Грузовой|Экспресс)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
               static final Pattern ADDR = Pattern.compile("(?iu)(улица|ул\\.|проспект|пр-кт|просп\\.|переулок|пер\\.|шоссе|бульвар|б-р|проезд|площадь|набережная|микрорайон|мкр|станица|ст-ца|посёлок|поселок|пос\\.|хутор|аул|снт|тупик|аллея|квартал|кп )");
-              static final String[] ORDER_MARK = {"Ваш доход", "Расчёт стоимости", "Расчет стоимости", "Номер заказа", "Пробег", "Длительность поездки", "Оплата от пассажира"};
+              static final Pattern NOISE_TAIL = Pattern.compile("(?iu)\\b(?:внутригородской\\s+округ|городской\\s+округ|микрорайон|мкр\\.?|район|р-н|округ)\\b.*$");
+              static final String[] ORDER_MARK = {"Ваш доход", "Расчёт стоимости", "Расчет стоимости", "Номер заказа", "Пробег", "Длительность поездки", "Оплата от пассажира", "Детали заказа"};
 
               static void flush(StringBuilder sb, List<Item> row) {
                   if (row.isEmpty()) return;
@@ -1385,7 +1444,7 @@ jobs:
                       for (Item it : items) {
                           String s = it.t.trim();
                           if (s.length() < 5) continue;
-                          if (Math.abs(it.top - bNode.top) <= 180 && it.left >= bNode.left - 50) {
+                          if (Math.abs(it.top - bNode.top) <= 220 && it.left >= bNode.left - 60) {
                               if (ADDR.matcher(s).find() || s.contains(",")) {
                                   if (bestNearB == null || it.top >= bestNearB.top) bestNearB = it;
                               }
@@ -1398,7 +1457,19 @@ jobs:
 
               public static String key(String a) {
                   if (a == null) return "";
-                  return a.replaceFirst("(?iuU)[,\\s]*(?:д\\.?|дом|уч\\.?|кв\\.?|корп\\.?|стр\\.?)?\\s*\\d[\\s\\S]*$", "")
+                  String[] parts = a.split(",");
+                  String chosen = "";
+                  for (String p : parts) {
+                      String t = p.trim();
+                      if (t.isEmpty() || NOISE_TAIL.matcher(t).find()) continue;
+                      if (ADDR.matcher(t).find()) {
+                          chosen = t;
+                          break;
+                      }
+                  }
+                  if (chosen.isEmpty() && parts.length > 0) chosen = parts[0].trim();
+                  return NOISE_TAIL.matcher(chosen).replaceAll("")
+                          .replaceFirst("(?iuU)[,\\s]*(?:д\\.?|дом|уч\\.?|кв\\.?|корп\\.?|стр\\.?)?\\s*\\d[\\s\\S]*$", "")
                           .toLowerCase(new Locale("ru")).replaceAll("\\s+", " ").trim();
               }
 
