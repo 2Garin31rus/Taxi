@@ -20,7 +20,7 @@ jobs:
         run: |
           mkdir -p app/www app/native
           cat > app/package.json <<'EOF'
-          {"name":"taxi-income","version":"1.4.2","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}
+          {"name":"taxi-income","version":"1.4.3","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}
           EOF
           cat > app/capacitor.config.json <<'EOF'
           {"appId":"app.taxi.income","appName":"Такси доход","webDir":"www"}
@@ -191,12 +191,16 @@ jobs:
           }
 
           var TX=null;
-          try{
-            var CP=window.Capacitor;
-            if(CP&&CP.isNativePlatform&&CP.isNativePlatform()){
-              TX=(CP.Plugins&&CP.Plugins.Taxi)||(CP.registerPlugin?CP.registerPlugin("Taxi"):null);
-            }
-          }catch(e){}
+          function resolveTaxiPlugin(){
+            try{
+              var cp=window.Capacitor;
+              if(!cp)return null;
+              if(cp.Plugins&&cp.Plugins.Taxi)return cp.Plugins.Taxi;
+              if(typeof cp.registerPlugin==="function")return cp.registerPlugin("Taxi");
+            }catch(e){}
+            return null;
+          }
+          TX=resolveTaxiPlugin();
 
           function cfgJson(){
             metrics();
@@ -229,11 +233,13 @@ jobs:
           }
 
           function pushCfg(){
+            if(!TX)TX=resolveTaxiPlugin();
             if(TX)try{TX.saveConfig({json:cfgJson()})}catch(e){}
           }
 
           function ovCard(){
-            if(!TX)return'<div class="c"><h2>Прогноз цены на экране Яндекса</h2><div class="mu">Работает только в установленном APK. В браузере доступен ручной ввод и запасной импорт со скриншотов.</div></div>';
+            if(!TX)TX=resolveTaxiPlugin();
+            if(!TX)return'<div class="c"><h2>Прогноз цены на экране Яндекса</h2><div class="mu">Мост к плагину Taxi не найден. Убедитесь, что открыт установленный APK и плагин зарегистрирован в MainActivity.</div></div>';
             return '<div class="c"><h2>Прогноз цены на экране Яндекса</h2><div id="ov" class="mu">Проверяю…</div>'
             +'<button class="b s" onclick="importDumps(true)">Забрать данные с экрана Яндекса сейчас</button>'
             +'<button class="b s" onclick="ovToggle()">'+(S.set.overlay?'Выключить плашку':'Включить плашку')+'</button>'
@@ -243,6 +249,7 @@ jobs:
           }
 
           function ovStatus(){
+            if(!TX)TX=resolveTaxiPlugin();
             if(!TX)return;
             TX.status().then(function(r){
               var e=$("ov");
@@ -253,6 +260,7 @@ jobs:
           function ovToggle(){S.set.overlay=!S.set.overlay;save();render()}
 
           function ovDump(){
+            if(!TX)TX=resolveTaxiPlugin();
             if(!TX)return;
             TX.status().then(function(r){
               var e=$("dp");
@@ -264,6 +272,7 @@ jobs:
           }
 
           function importDumps(manual){
+            if(!TX)TX=resolveTaxiPlugin();
             if(!TX)return Promise.resolve();
             return TX.takeDumps().then(function(r){
               var q=[];
@@ -284,7 +293,7 @@ jobs:
             }).catch(function(){});
           }
           document.addEventListener("visibilitychange",function(){if(!document.hidden)importDumps(false)});
-          setInterval(function(){if(!document.hidden&&TX)importDumps(false)},4000);
+          setInterval(function(){if(!document.hidden){if(!TX)TX=resolveTaxiPlugin();if(TX)importDumps(false)}},4000);
 
           var MM=new Map();
           function metrics(){
@@ -853,7 +862,7 @@ jobs:
           import os, re, shutil
           a = "android/app/"
           g = open(a + "build.gradle", encoding="utf-8").read()
-          g = re.sub(r"versionCode \d+", "versionCode " + os.environ.get("RUN", "4"), g, 1)
+          g = re.sub(r"versionCode \d+", "versionCode " + os.environ.get("RUN", "5"), g, 1)
           open(a + "build.gradle", "w", encoding="utf-8").write(g)
 
           r = a + "src/main/res/"
