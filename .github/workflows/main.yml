@@ -20,7 +20,7 @@ jobs:
         run: |
           mkdir -p app/www app/native
           cat > app/package.json <<'EOF'
-          {"name":"taxi-income","version":"1.4.1","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}
+          {"name":"taxi-income","version":"1.4.2","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}
           EOF
           cat > app/capacitor.config.json <<'EOF'
           {"appId":"app.taxi.income","appName":"Такси доход","webDir":"www"}
@@ -853,7 +853,7 @@ jobs:
           import os, re, shutil
           a = "android/app/"
           g = open(a + "build.gradle", encoding="utf-8").read()
-          g = re.sub(r"versionCode \d+", "versionCode " + os.environ.get("RUN", "3"), g, 1)
+          g = re.sub(r"versionCode \d+", "versionCode " + os.environ.get("RUN", "4"), g, 1)
           open(a + "build.gradle", "w", encoding="utf-8").write(g)
 
           r = a + "src/main/res/"
@@ -912,8 +912,8 @@ jobs:
           public class MainActivity extends BridgeActivity {
               @Override
               public void onCreate(Bundle savedInstanceState) {
-                  registerPlugin(TaxiPlugin.class);
                   super.onCreate(savedInstanceState);
+                  registerPlugin(TaxiPlugin.class);
               }
           }
           EOF
@@ -1044,7 +1044,7 @@ jobs:
                   notePkg(pk);
                   if (!pending) {
                       pending = true;
-                      h.postDelayed(scan, 140);
+                      h.postDelayed(scan, 100);
                   }
               }
 
@@ -1065,7 +1065,7 @@ jobs:
               }
 
               private void collect(AccessibilityNodeInfo n, List<Logic.Item> out, int depth) {
-                  if (n == null || depth > 45) return;
+                  if (n == null || depth > 50) return;
                   CharSequence t = n.getText();
                   if (t == null || t.length() == 0) t = n.getContentDescription();
                   if (t != null && t.length() > 0) {
@@ -1106,14 +1106,14 @@ jobs:
                   double etaKm = Logic.etaKm(text);
                   int etaMin = Logic.etaMin(text);
 
-                  if (dest == null && surge <= 0) {
+                  if (dest == null && surge <= 0 && tariff.isEmpty()) {
                       removeOv();
                       return;
                   }
 
                   String k = Logic.key(dest);
                   JSONObject zs = c.optJSONObject("zones");
-                  String zone = zs != null ? zs.optString(k, "") : "";
+                  String zone = (zs != null && !k.isEmpty()) ? zs.optString(k, "") : "";
                   JSONObject pmZones = c.optJSONObject("pmZones");
                   JSONObject pmTariffs = c.optJSONObject("pmTariffs");
 
@@ -1125,17 +1125,17 @@ jobs:
                   double perMin = c.optDouble("perMin", 5);
                   double norm = c.optDouble("norm", 700);
 
-                  double estTrip = 0;
-                  double spread = 0;
-                  String basis = "";
+                  double estTrip;
+                  double spread;
+                  String basis;
 
                   if (zm != null && zm.optInt("n", 0) >= 2) {
                       estTrip = zm.optDouble("avgSum", 0);
-                      spread = zm.optDouble("spread", estTrip * 0.15);
+                      spread = Math.max(50, zm.optDouble("spread", estTrip * 0.15));
                       basis = zone + " (" + zm.optInt("n", 0) + " зак.)";
                   } else if (tm != null && tm.optInt("n", 0) >= 2) {
                       estTrip = tm.optDouble("avgSum", 0);
-                      spread = tm.optDouble("spread", estTrip * 0.18);
+                      spread = Math.max(60, tm.optDouble("spread", estTrip * 0.18));
                       basis = tariff + " (" + tm.optInt("n", 0) + " зак.)";
                   } else {
                       double estKm = Math.max(2.0, etaKm > 0 ? etaKm * 1.8 : 4.0);
@@ -1173,13 +1173,14 @@ jobs:
                       else { col = Color.rgb(192, 57, 43); verdict = "ПРОГНОЗ"; }
                   }
 
+                  String areaLabel = !zone.isEmpty() ? zone : (!k.isEmpty() ? k : "Точка Б");
                   String l1 = verdict + " · ~" + (int) Math.round(totalMin) + "–" + (int) Math.round(totalMax) + " \u20bd" + (surge > 0 ? " (+" + surge + ")" : "");
-                  String l2 = "Чистыми ~" + estNet + " \u20bd · " + (zone.isEmpty() ? (k.isEmpty() ? "Точка Б" : k) : zone) + " · " + basis;
+                  String l2 = "Чистыми ~" + estNet + " \u20bd · " + areaLabel + " · " + basis;
 
                   sp.edit().putString("last", l1 + " | " + l2).apply();
                   showOv(l1 + "\n" + l2, col);
                   h.removeCallbacks(hide);
-                  h.postDelayed(hide, 20000);
+                  h.postDelayed(hide, 35000);
               }
 
               private void queue(SharedPreferences sp, String text) {
@@ -1272,7 +1273,6 @@ jobs:
                   public Item(String t, int top, int left, int h) { this.t = t; this.top = top; this.left = left; this.h = h; }
               }
 
-              static final Pattern PRICE = Pattern.compile("(\\d{1,3}(?:[\\s\\u00a0\\u202f]\\d{3})+|\\d+)(?:[.,](\\d{1,2}))?[\\s\\u00a0\\u202f]*\u20bd");
               static final Pattern SURGE = Pattern.compile("\\+[\\s\\u00a0\\u202f]*(\\d{1,3}(?:[\\s\\u00a0\\u202f]\\d{3})*|\\d+)(?:[.,](\\d{1,2}))?[\\s\\u00a0\\u202f]*\u20bd?");
               static final Pattern KM_PAT = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*км");
               static final Pattern MIN_PAT = Pattern.compile("(\\d+)\\s*мин");
@@ -1308,13 +1308,17 @@ jobs:
 
               public static int surge(String t) {
                   if (t == null) return 0;
-                  Matcher m = SURGE.matcher(t.replace('\u2212', '-'));
+                  String norm = t.replace('\u2212', '-');
+                  Matcher m = SURGE.matcher(norm);
                   int best = 0;
                   while (m.find()) {
+                      int start = Math.max(0, m.start() - 18);
+                      String ctx = norm.substring(start, m.start()).toLowerCase(new Locale("ru"));
+                      if (ctx.contains("приоритет") || ctx.contains("баланс") || ctx.contains("комисс")) continue;
                       String s = m.group(1).replaceAll("[\\s\\u00a0\\u202f]", "");
                       try {
-                          int v = Integer.parseInt(s);
-                          if (v > best && v < 50000) best = v;
+                          int v = (int) Math.round(Double.parseDouble(s.replace(',', '.')));
+                          if (v >= 10 && v < 50000 && v > best) best = v;
                       } catch (Exception ignored) {}
                   }
                   return best;
@@ -1362,7 +1366,7 @@ jobs:
                       for (Item it : items) {
                           String s = it.t.trim();
                           if (s.length() < 5) continue;
-                          if (Math.abs(it.top - bNode.top) <= 140 && it.left >= bNode.left - 40) {
+                          if (Math.abs(it.top - bNode.top) <= 180 && it.left >= bNode.left - 50) {
                               if (ADDR.matcher(s).find() || s.contains(",")) {
                                   if (bestNearB == null || it.top >= bestNearB.top) bestNearB = it;
                               }
@@ -1392,7 +1396,7 @@ jobs:
               android:accessibilityFeedbackType="feedbackGeneric"
               android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews"
               android:canRetrieveWindowContent="true"
-              android:notificationTimeout="120"
+              android:notificationTimeout="100"
               android:description="@string/taxi_service_desc" />
           EOF
       - name: Install packages
