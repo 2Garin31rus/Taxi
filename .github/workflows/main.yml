@@ -21,10 +21,10 @@ jobs:
           mkdir -p app/www app/native
           cat > app/package.json <<'EOF'
           {"name":"taxi-income","version":"1.4.3","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}
-          EOF
+EOF
           cat > app/capacitor.config.json <<'EOF'
           {"appId":"app.taxi.income","appName":"Такси доход","webDir":"www"}
-          EOF
+EOF
           cat > app/www/index.html <<'EOF'
           <!DOCTYPE html>
           <html lang="ru">
@@ -857,7 +857,7 @@ jobs:
           </script>
           </body>
           </html>
-          EOF
+EOF
           cat > app/setup.py <<'EOF'
           import os, re, shutil
           a = "android/app/"
@@ -911,7 +911,7 @@ jobs:
           '''
               mt = mt.replace("</application>", svc + "    </application>")
               open(mf, "w", encoding="utf-8").write(mt)
-          EOF
+EOF
           cat > app/native/MainActivity.java <<'EOF'
           package app.taxi.income;
 
@@ -925,7 +925,7 @@ jobs:
                   registerPlugin(TaxiPlugin.class);
               }
           }
-          EOF
+EOF
           cat > app/native/TaxiPlugin.java <<'EOF'
           package app.taxi.income;
 
@@ -981,7 +981,7 @@ jobs:
                   call.resolve(r);
               }
           }
-          EOF
+EOF
           cat > app/native/TaxiService.java <<'EOF'
           package app.taxi.income;
 
@@ -1264,7 +1264,7 @@ jobs:
                   super.onDestroy();
               }
           }
-          EOF
+EOF
           cat > app/native/Logic.java <<'EOF'
           package app.taxi.income;
 
@@ -1397,7 +1397,7 @@ jobs:
                   return false;
               }
           }
-          EOF
+EOF
           cat > app/native/taxi_service.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
@@ -1407,7 +1407,7 @@ jobs:
               android:canRetrieveWindowContent="true"
               android:notificationTimeout="100"
               android:description="@string/taxi_service_desc" />
-          EOF
+EOF
       - name: Install packages
         working-directory: app
         run: npm install
