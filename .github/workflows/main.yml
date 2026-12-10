@@ -20,7 +20,7 @@ jobs:
         run: |
           mkdir -p app/www app/native
           cat > app/package.json <<'EOF'
-          {"name":"taxi-income","version":"1.0.0","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}
+          {"name":"taxi-income","version":"1.1.0","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}
           EOF
           cat > app/capacitor.config.json <<'EOF'
           {"appId":"app.taxi.income","appName":"Такси доход","webDir":"www"}
@@ -40,7 +40,7 @@ jobs:
           *{box-sizing:border-box}
           html,body{margin:0;height:100%}
           body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;padding-top:max(env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px))}
-          #v{max-width:520px;margin:0 auto;padding:14px 14px 90px}
+          #v{max-width:520px;margin:0 auto;padding:14px 14px 96px}
           .c{background:var(--cd);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
           h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mu);margin:0 0 10px}
           .big{text-align:center}.big .n{font-size:40px;font-weight:700}
@@ -48,16 +48,16 @@ jobs:
           .g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
           .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
           label{display:block;font-size:13px;color:var(--mu)}
-          input{width:100%;margin-top:4px;padding:12px;font-size:17px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
-          .b{display:block;width:100%;padding:14px;margin-top:10px;border:0;border-radius:12px;background:var(--ac);color:#111;font-size:17px;font-weight:600;text-align:center}
+          input,textarea{width:100%;margin-top:4px;padding:12px;font-size:16px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
+          .b{display:block;width:100%;padding:14px;margin-top:10px;border:0;border-radius:12px;background:var(--ac);color:#111;font-size:17px;font-weight:600;text-align:center;cursor:pointer}
           .b.s{background:var(--bg);color:var(--tx);border:1px solid var(--bd);font-weight:400}
           .r{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--bd)}
           .r:last-child{border:0}
           .pb{height:10px;border-radius:5px;background:var(--bd);overflow:hidden;margin:8px 0}
-          .pb i{display:block;height:100%;background:var(--ok)}
-          .x{border:0;background:none;color:var(--mu);font-size:18px;padding:4px 8px}
+          .pb i{display:block;height:100%;background:var(--ok);transition:width .25s ease}
+          .x{border:0;background:none;color:var(--mu);font-size:18px;padding:4px 8px;cursor:pointer}
           nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--cd);border-top:1px solid var(--bd);padding-bottom:max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px))}
-          nav button{flex:1;padding:12px 0;border:0;background:none;color:var(--mu);font-size:12px}
+          nav button{flex:1;padding:12px 0;border:0;background:none;color:var(--mu);font-size:12px;cursor:pointer}
           nav button.on{color:var(--ac);font-weight:700}
           nav span{display:block;font-size:20px}
           input[type=file]{display:none}
@@ -69,729 +69,212 @@ jobs:
           <script>
           var K="taxi2",S=null,tab=0,pend=-1,meta=null;
           try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
-          S=S||{};S.set=Object.assign({com:10,tax:4,cons:8,fuel:60,rent:0,wear:3,goal:5000,norm:700,low:550,maxidle:120},S.set||{});S.zones=S.zones||{};S.o=S.o||[];S.ss=S.ss||null;
-          function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}pushCfg()}
+          S=S||{};
+          S.set=Object.assign({com:10,tax:4,cons:8,fuel:60,rent:0,wear:3,goal:5000,norm:700,low:550,maxidle:120,overlay:false},S.set||{});
+          S.zones=S.zones||{};
+          S.o=Array.isArray(S.o)?S.o:[];
+          S.ss=S.ss||null;
+
+          function save(){
+            try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}
+            pushCfg();
+          }
           function $(i){return document.getElementById(i)}
-          function f(n){return Math.round(n).toLocaleString("ru-RU")+" ₽"}
+          function f(n){return Math.round(Number(n)||0).toLocaleString("ru-RU")+" ₽"}
           function p2(n){return String(n).padStart(2,"0")}
           function day(t){var d=new Date(t);return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())}
           function esc(x){return String(x==null?"":x).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-          function calc(o){var s=S.set,c=(o.com!=null?o.com:o.sum*s.com/100),t=Math.max(0,o.sum-c)*s.tax/100,fu=o.km*s.cons/100*s.fuel,w=o.km*s.wear,d=o.ded||0;return{c:c,t:t,fu:fu,w:w,d:d,net:o.sum-c-t-fu-w-d}}
-          function stats(list){var a={n:list.length,sum:0,net:0,c:0,t:0,fu:0,w:0,d:0,km:0,r:0};
-           list.forEach(function(o){var k=calc(o);a.sum+=o.sum;a.km+=o.km;a.net+=k.net;a.c+=k.c;a.t+=k.t;a.fu+=k.fu;a.w+=k.w;a.d+=k.d});
-           return a}
-          function dayList(ds){return S.o.filter(function(x){return day(x.t)===ds})}
-          function dayStats(ds){var a=stats(dayList(ds));if(a.n){a.r=S.set.rent;a.net-=a.r}return a}
+
+          function calc(o){
+            var s=S.set;
+            var sum=Number(o.sum)||0, km=Number(o.km)||0, ded=Number(o.ded)||0;
+            var c=(o.com!=null && o.com!=="") ? Number(o.com) : sum*(Number(s.com)||0)/100;
+            var t=Math.max(0,sum-c)*(Number(s.tax)||0)/100;
+            var fu=km*(Number(s.cons)||0)/100*(Number(s.fuel)||0);
+            var w=km*(Number(s.wear)||0);
+            return {c:c,t:t,fu:fu,w:w,d:ded,net:sum-c-t-fu-w-ded};
+          }
+
+          function stats(list){
+            var a={n:list.length,sum:0,net:0,c:0,t:0,fu:0,w:0,d:0,km:0,r:0};
+            list.forEach(function(o){
+              var k=calc(o);
+              a.sum+=Number(o.sum)||0;
+              a.km+=Number(o.km)||0;
+              a.net+=k.net;
+              a.c+=k.c;
+              a.t+=k.t;
+              a.fu+=k.fu;
+              a.w+=k.w;
+              a.d+=k.d;
+            });
+            return a;
+          }
+
+          function dayList(ds){return S.o.filter(function(x){return x.t && day(x.t)===ds})}
+          function dayStats(ds){
+            var a=stats(dayList(ds));
+            if(a.n){a.r=Number(S.set.rent)||0;a.net-=a.r}
+            return a;
+          }
           function row(l,v,cl){return '<div class="r"><span>'+l+'</span><span class="'+(cl||"")+'">'+v+'</span></div>'}
 
-          var TX=null;try{var CP=window.Capacitor;if(CP&&CP.isNativePlatform&&CP.isNativePlatform())TX=(CP.Plugins&&CP.Plugins.Taxi)||(CP.registerPlugin?CP.registerPlugin("Taxi"):null)}catch(e){}
-          function cfgJson(){metrics();var r=zstats(),s=S.set,need={},n={},rate={};
-           r.Z.forEach(function(a){n[a.z]=a.n;rate[a.z]=Math.round(a.net/a.hrs);if(a.n>=5){var hv=a.hrs/a.n,kk=a.km/a.n;need[a.z]=Math.ceil(((s.norm*hv+kk*(s.cons/100*s.fuel+s.wear))/((1-s.com/100)*(1-s.tax/100)))/50)*50}});
-           return JSON.stringify({on:!!s.overlay,zones:S.zones,need:need,n:n,rate:rate})}
-          function pushCfg(){if(TX)try{TX.saveConfig({json:cfgJson()})}catch(e){}}
-          function ovCard(){if(!TX)return'<div class="c"><h2>Подсказка поверх Яндекса</h2><div class="mu">Работает только в установленном приложении (APK).</div></div>';
-           return '<div class="c"><h2>Подсказка поверх Яндекса</h2><div id="ov" class="mu">Проверяю…</div>'
-           +'<button class="b s" onclick="ovToggle()">'+(S.set.overlay?'Выключить плашку':'Включить плашку')+'</button>'
-           +'<button class="b s" onclick="TX.openSettings()">Открыть специальные возможности</button>'
-           +'<button class="b s" onclick="ovDump()">Показать, что видит служба</button><div id="dp" style="margin-top:8px"></div>'
-           +'<div class="mu" style="margin-top:8px">Служба читает только приложения Яндекса, данные остаются на телефоне. Плашка использует зоны и пороги со вкладки «Районы».</div></div>'}
-          function ovStatus(){if(!TX)return;TX.status().then(function(r){var e=$("ov");if(e)e.innerHTML=(r.enabled?'Служба включена ✅':'Служба выключена. Включите «Такси доход» в специальных возможностях. Если пункт неактивен: Настройки → Приложения → Такси доход → ⋮ → «Разрешить ограниченные настройки».')+(r.pkgs?'<br>Видны приложения: '+esc(r.pkgs):'')}).catch(function(){})}
+          var TX=null;
+          try{
+            var CP=window.Capacitor;
+            if(CP&&CP.isNativePlatform&&CP.isNativePlatform()){
+              TX=(CP.Plugins&&CP.Plugins.Taxi)||(CP.registerPlugin?CP.registerPlugin("Taxi"):null);
+            }
+          }catch(e){}
+
+          function cfgJson(){
+            metrics();
+            var r=zstats(),s=S.set,need={},n={},rate={};
+            var denom=(1-(Number(s.com)||0)/100)*(1-(Number(s.tax)||0)/100);
+            var varPerKm=((Number(s.cons)||0)/100)*(Number(s.fuel)||0)+(Number(s.wear)||0);
+            r.Z.forEach(function(a){
+              n[a.z]=a.n;
+              rate[a.z]=a.hrs>0?Math.round(a.net/a.hrs):0;
+              if(a.n>=5 && denom>0.05){
+                var hv=a.hrs/a.n, kk=a.km/a.n;
+                var raw=((Number(s.norm)||0)*hv + kk*varPerKm)/denom;
+                need[a.z]=Math.max(0,Math.ceil(raw/50)*50);
+              }
+            });
+            return JSON.stringify({on:!!s.overlay,zones:S.zones,need:need,n:n,rate:rate});
+          }
+
+          function pushCfg(){
+            if(TX)try{TX.saveConfig({json:cfgJson()})}catch(e){}
+          }
+
+          function ovCard(){
+            if(!TX)return'<div class="c"><h2>Подсказка поверх Яндекса</h2><div class="mu">Работает только в установленном приложении (APK).</div></div>';
+            return '<div class="c"><h2>Подсказка поверх Яндекса</h2><div id="ov" class="mu">Проверяю…</div>'
+            +'<button class="b s" onclick="ovToggle()">'+(S.set.overlay?'Выключить плашку':'Включить плашку')+'</button>'
+            +'<button class="b s" onclick="TX.openSettings()">Открыть специальные возможности</button>'
+            +'<button class="b s" onclick="ovDump()">Показать, что видит служба</button><div id="dp" style="margin-top:8px"></div>'
+            +'<div class="mu" style="margin-top:8px">Служба читает только приложения Яндекса, данные остаются на телефоне. Плашка использует зоны и пороги со вкладки «Районы».</div></div>';
+          }
+
+          function ovStatus(){
+            if(!TX)return;
+            TX.status().then(function(r){
+              var e=$("ov");
+              if(e)e.innerHTML=(r.enabled?'Служба включена ✅':'Служба выключена. Включите «Такси доход» в специальных возможностях. Если пункт неактивен: Настройки → Приложения → Такси доход → ⋮ → «Разрешить ограниченные настройки».')+(r.pkgs?'<br>Видны приложения: '+esc(r.pkgs):'');
+            }).catch(function(){});
+          }
+
           function ovToggle(){S.set.overlay=!S.set.overlay;save();render()}
-          function ovDump(){TX.status().then(function(r){var e=$("dp");if(!e)return;e.innerHTML='<textarea id="dt" rows="10" style="width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:8px"></textarea>';
-           $("dt").value="Последнее решение: "+(r.last||"нет")+"\n\nПоследний экран Яндекса:\n"+(r.dump||"пока ничего не видно, откройте Яндекс Про");try{navigator.clipboard.writeText($("dt").value)}catch(x){}})}
-          function importDumps(){if(!TX)return;TX.takeDumps().then(function(r){var q=[];try{q=JSON.parse(r.json)}catch(e){}if(!q.length)return;batchAdd(groupP(q.map(function(x){return parseOrder(x.text)})),true)}).catch(function(){})}
+
+          function ovDump(){
+            if(!TX)return;
+            TX.status().then(function(r){
+              var e=$("dp");
+              if(!e)return;
+              e.innerHTML='<textarea id="dt" rows="10"></textarea>';
+              $("dt").value="Последнее решение: "+(r.last||"нет")+"\n\nПоследний экран Яндекса:\n"+(r.dump||"пока ничего не видно, откройте Яндекс Про");
+              try{navigator.clipboard.writeText($("dt").value)}catch(x){}
+            });
+          }
+
+          function importDumps(){
+            if(!TX)return;
+            TX.takeDumps().then(function(r){
+              var q=[];
+              try{q=JSON.parse(r.json)}catch(e){}
+              if(!Array.isArray(q)||!q.length)return;
+              batchAdd(groupP(q.map(function(x){return parseOrder(x.text||"")})),true);
+            }).catch(function(){});
+          }
           document.addEventListener("visibilitychange",function(){if(!document.hidden)importDumps()});
+
           var MM=new Map();
-          function metrics(){MM=new Map();var l=S.o.filter(function(o){return !o.pre&&o.t}).sort(function(a,b){return a.t-b.t}),mx=(S.set.maxidle||120)*60000;
-           l.forEach(function(o,i){var n=l[i+1],k=calc(o),idle=null;
-            if(n){var g=(n.min?n.t-n.min*60000:n.t)-o.t;if(g>=0&&g<=mx)idle=Math.round(g/60000)}
-            var hr=o.min>0?(o.min+(idle||0))/60:0;
-            MM.set(o,{net:k.net,idle:idle,hrs:hr,rate:hr>0?k.net/hr:null,st:o.t-(o.min||0)*60000})});
-           return l}
+          function metrics(){
+            MM=new Map();
+            var l=S.o.filter(function(o){return !o.pre&&o.t}).sort(function(a,b){return a.t-b.t});
+            var mx=(Number(S.set.maxidle)||120)*60000;
+            l.forEach(function(o,i){
+              var n=l[i+1],k=calc(o),idle=null;
+              if(n){
+                var g=(n.min?n.t-n.min*60000:n.t)-o.t;
+                if(g>=0&&g<=mx)idle=Math.round(g/60000);
+              }
+              var hr=(Number(o.min)>0)?((Number(o.min)+(idle||0))/60):0;
+              MM.set(o,{net:k.net,idle:idle,hrs:hr,rate:hr>0?k.net/hr:null,st:o.t-((Number(o.min)||0)*60000)});
+            });
+            return l;
+          }
+
           function vd(r){return r==null?"mu":r>=S.set.norm?"ok":r>=S.set.low?"wr":"bad"}
-          function why(o){var m=MM.get(o);if(!m)return"";if(m.rate==null)return"нет времени поездки";if(m.idle===null)return"следующий заказ не найден, простой не учтён";if(m.idle>=25)return"после него простой "+m.idle+" мин";return m.rate<S.set.low?"мало за время поездки":""}
-          function rateTag(o){var m=MM.get(o);if(!m||m.rate==null)return"";var w=why(o);return '<b class="'+vd(m.rate)+'">● '+Math.round(m.rate)+' ₽/час</b>'+(w?' <span class="mu">'+esc(w)+'</span>':'')+'<br>'}
-          function rateLine(){var h=0,n=0;dayList(day(Date.now())).forEach(function(o){var m=MM.get(o);if(m&&m.hrs>0){h+=m.hrs;n+=m.net}});
-           return h>0?'<div class="'+vd(n/h)+'" style="margin-top:6px;font-weight:600">≈ '+Math.round(n/h)+' ₽/час · норма '+S.set.norm+'</div>':''}
-          function street(a){return String(a||"").replace(/[,\s]*(?:д\.?|дом|уч\.?|кв\.?|корп\.?|стр\.?)?\s*\d[\s\S]*$/i,"").toLowerCase().replace(/\s+/g," ").trim()}
-          function zoneOf(o){var k=street(o.to);return k?(S.zones[k]||"Без зоны"):"Без адреса"}
-          function sugg(k){return /станиц|посел|хутор|аул|снт|(^|\s)кп(\s|$)|ст-ца/.test(k)?"Пригород":""}
+          function why(o){
+            var m=MM.get(o);
+            if(!m)return"";
+            if(m.rate==null)return"нет времени поездки";
+            if(m.idle===null)return"следующий заказ не найден, простой не учтён";
+            if(m.idle>=25)return"после него простой "+m.idle+" мин";
+            return m.rate<S.set.low?"мало за время поездки":"";
+          }
+          function rateTag(o){
+            var m=MM.get(o);
+            if(!m||m.rate==null)return"";
+            var w=why(o);
+            return '<b class="'+vd(m.rate)+'">● '+Math.round(m.rate)+' ₽/час</b>'+(w?' <span class="mu">'+esc(w)+'</span>':'')+'<br>';
+          }
+          function rateLine(){
+            var h=0,n=0;
+            dayList(day(Date.now())).forEach(function(o){
+              var m=MM.get(o);
+              if(m&&m.hrs>0){h+=m.hrs;n+=m.net}
+            });
+            return h>0?'<div class="'+vd(n/h)+'" style="margin-top:6px;font-weight:600">≈ '+Math.round(n/h)+' ₽/час · норма '+S.set.norm+'</div>':'';
+          }
+
+          function street(a){
+            return String(a||"")
+              .replace(/[,\s]*(?:д\.?|дом|уч\.?|кв\.?|корп\.?|стр\.?)?\s*\d[\s\S]*$/i,"")
+              .toLowerCase()
+              .replace(/\s+/g," ")
+              .trim();
+          }
+          function zoneOf(o){
+            var k=street(o.to);
+            return k?(S.zones[k]||"Без зоны"):"Без адреса";
+          }
+          function sugg(k){
+            return /станиц|посел|хутор|аул|снт|(^|\s)кп(\s|$)|ст-ца/.test(k)?"Пригород":"";
+          }
           var UK=[];
-          function sz(i,v){v=String(v).trim();if(v){S.zones[UK[i]]=v;save();render()}}
-          function zstats(){var Z={},un={};
-           S.o.forEach(function(o){if(o.pre)return;var z=zoneOf(o),m=MM.get(o);
-            if(z==="Без зоны"){var k=street(o.to);un[k]=(un[k]||0)+1}
-            if(!m||m.rate==null||z==="Без зоны"||z==="Без адреса")return;
-            var a=Z[z]||(Z[z]={z:z,n:0,net:0,hrs:0,idle:0,ni:0,km:0});a.n++;a.net+=m.net;a.hrs+=m.hrs;a.km+=o.km;if(m.idle!=null){a.idle+=m.idle;a.ni++}});
-           return{Z:Object.keys(Z).map(function(k){return Z[k]}).sort(function(a,b){return b.net/b.hrs-a.net/a.hrs}),un:un}}
-          function vZones(){var r=zstats(),s=S.set,h="";
-           var rows=r.Z.map(function(a){var rt=a.net/a.hrs,thr="";
-            if(a.n>=5){var hv=a.hrs/a.n,kk=a.km/a.n,need=(s.norm*hv+kk*(s.cons/100*s.fuel+s.wear))/((1-s.com/100)*(1-s.tax/100));thr='<br><span class="mu">брать от ~'+(Math.ceil(need/50)*50)+' ₽</span>'}
-            else thr='<br><span class="mu">мало данных ('+a.n+' из 5)</span>';
-            return '<div class="r"><span><b>'+esc(a.z)+'</b> <span class="mu">'+a.n+' зак.'+(a.ni?', простой ~'+Math.round(a.idle/a.ni)+' мин':'')+'</span>'+thr+'</span><b class="'+vd(a.n>=5?rt:null)+'">● '+Math.round(rt)+' ₽/ч</b></div>'}).join("");
-           h+=rows?'<div class="c"><h2>Районы назначения</h2>'+rows+'</div>':'<div class="c mu">Пока нет данных по районам. Загрузите скриншоты заказов, затем укажите зону для каждого адреса ниже.</div>';
-           UK=Object.keys(r.un).sort(function(a,b){return r.un[b]-r.un[a]}).slice(0,12);
-           if(UK.length)h+='<div class="c"><h2>Укажите зону адреса</h2><datalist id="zl">'+Array.from(new Set(Object.values(S.zones))).map(function(z){return '<option value="'+esc(z)+'">'}).join("")+'</datalist>'
-            +UK.map(function(k,i){return '<label>'+esc(k)+' · '+r.un[k]+' зак.<input id="z'+i+'" list="zl" value="'+esc(sugg(k))+'" placeholder="например, ФМР"></label><button class="b s" style="margin:6px 0 12px;padding:10px" onclick="sz('+i+',$(\'z'+i+'\').value)">Сохранить зону</button>'}).join("")+'<div class="mu">Все адреса на этой улице получат эту зону.</div></div>';
-           if(Object.keys(S.zones).length)h+='<button class="b s" onclick="if(confirm(\'Сбросить все зоны?\')){S.zones={};save();render()}">Сбросить все зоны</button>';
-           return h}
-          function bk(title,fn){var G={};MM.forEach(function(m,o){if(m.rate==null)return;var k=fn(o,m),a=G[k]||(G[k]={k:k,n:0,net:0,hrs:0});a.n++;a.net+=m.net;a.hrs+=m.hrs});
-           var l=Object.keys(G).map(function(k){return G[k]}).filter(function(a){return a.n>=3}).sort(function(a,b){return b.net/b.hrs-a.net/a.hrs});
-           return l.length?'<div class="c"><h2>'+title+'</h2>'+l.map(function(a){var r=a.net/a.hrs;return row(esc(a.k)+' <span class="mu">'+a.n+' зак.</span>','<b class="'+vd(r)+'">● '+Math.round(r)+' ₽/ч</b>')}).join("")+'</div>':''}
-          function bkAll(){var DN=["Вс","Пн","Вт","Ср","Чт","Пт","Сб"];
-           var h=bk("По времени суток",function(o,m){var x=new Date(m.st).getHours();return x<6||x>=23?"Ночь 23–6":x<11?"Утро 6–11":x<17?"День 11–17":"Вечер 17–23"})
-           +bk("По дням недели",function(o){return DN[new Date(o.t).getDay()]})+bk("По тарифам",function(o){return o.tariff||"Без тарифа"});
-           return h||'<div class="c mu">Аналитика по времени и тарифам появится, когда накопится хотя бы по 3 заказа с известной длительностью</div>'}
-          function groupP(ps){var gs=[];
-           ps.forEach(function(p){var inc=p.income!=null?p.income:p.total;
-            if(inc==null){if(p.pre)gs.push(p);return}
-            var key=Math.round(inc*100),g=gs.filter(function(x){return x._k===key&&(!x.id||!p.id||x.id===p.id)&&(!x.t||!p.t||x.t===p.t)})[0];
-            if(g)merge(g,p);else{p._k=key;gs.push(p)}});
-           return gs}
-          function batchAdd(gs,q){var ad=0,dup=0,nd=0,sk=0,pr=0;
-           gs.forEach(function(o){var inc=o.income!=null?o.income:o.total;
-            if(o.sum==null&&inc!=null&&o.com!=null)o.sum=Math.round((inc+o.com+(o.ded||0))*100)/100;
-            if(o.sum==null&&inc!=null){o.sum=inc;if(o.com==null)o.com=0}
-            if(o.sum==null){sk++;return}
-            if(o.pre&&inc==null){pr++;return}
-            if(o.com==null&&inc!=null)o.com=Math.max(0,Math.round((o.sum-inc-(o.ded||0))*100)/100);
-            if(!o.t){nd++;return}
-            var n={t:o.t,sum:o.sum,km:o.km||0,min:o.min||0,com:o.com!=null?o.com:null,ded:o.ded||0,id:o.id||"",tariff:o.tariff||"",pay:o.pay||"",from:o.from||"",to:o.to||""};
-            if(S.o.some(function(x){return (n.id&&x.id===n.id)||(Math.abs(x.t-n.t)<60000&&x.sum===n.sum)})){dup++;return}
-            S.o.push(n);ad++});
-           if(q&&!ad)return;
-           S.o.sort(function(a,b){return a.t-b.t});save();tab=0;render();
-           $("oc").textContent="Добавлено заказов: "+ad+(dup?", уже были: "+dup:"")+(nd?", без даты пропущено: "+nd+" (нужен экран с датой)":"")+(pr?", заказов в пути пропущено: "+pr:"")+(sk?", не распознано: "+sk:"")}
-          function render(){
-           var h="";meta=meta||null;metrics();
-           if(tab==0)h=vShift();else if(tab==1)h=vOrders();else if(tab==2)h=vZones();else if(tab==3)h=vHist();else h=vSet();
-           $("v").innerHTML=h;if(tab==4)ovStatus();
-           $("nav").innerHTML=["🚕|Смена","📋|Заказы","🗺️|Районы","📊|История","⚙️|Настр."].map(function(x,i){var p=x.split("|");return '<button class="'+(i==tab?"on":"")+'" onclick="go('+i+')"><span>'+p[0]+'</span>'+p[1]+'</button>'}).join("");
-           tick();showMeta();
+          function sz(i,v){v=String(v||"").trim();if(v){S.zones[UK[i]]=v;save();render()}}
+
+          function zstats(){
+            var Z={},un={};
+            S.o.forEach(function(o){
+              if(o.pre)return;
+              var z=zoneOf(o),m=MM.get(o);
+              if(z==="Без зоны"){var k=street(o.to);if(k)un[k]=(un[k]||0)+1}
+              if(!m||m.rate==null||z==="Без зоны"||z==="Без адреса")return;
+              var a=Z[z]||(Z[z]={z:z,n:0,net:0,hrs:0,idle:0,ni:0,km:0});
+              a.n++;a.net+=m.net;a.hrs+=m.hrs;a.km+=(Number(o.km)||0);
+              if(m.idle!=null){a.idle+=m.idle;a.ni++}
+            });
+            return {
+              Z:Object.keys(Z).map(function(k){return Z[k]}).sort(function(a,b){return (b.net/b.hrs)-(a.net/a.hrs)}),
+              un:un
+            };
           }
-          function showMeta(){var e=$("mt");if(!e||!meta)return;var a=[];if(meta.pre)a.push("в пути");if(meta.tariff)a.push(meta.tariff);if(meta.pay)a.push(meta.pay);if(meta.t)a.push(fd(meta.t));if(meta.id)a.push("№"+meta.id);
-           e.innerHTML=esc(a.join(" · "))+(meta.from||meta.to?"<br>"+esc(meta.from||"?")+" → "+esc(meta.to||"?"):"")}
-          function fd(t){var d=new Date(t);return p2(d.getDate())+"."+p2(d.getMonth()+1)+" "+p2(d.getHours())+":"+p2(d.getMinutes())}
-          function go(i){tab=i;pend=-1;render()}
 
-          function vShift(){
-           var d=dayStats(day(Date.now())),g=S.set.goal,left=Math.max(0,g-d.net),pc=g>0?Math.min(100,Math.max(0,d.net/g*100)):0;
-           return '<div class="c big"><div class="mu">Чистыми сегодня</div><div class="n '+(d.net>=0?"ok":"bad")+'">'+f(d.net)+'</div>'
-           +'<div class="pb"><i style="width:'+pc+'%"></i></div><div class="mu">'+(left>0?'До цели '+f(g)+' осталось '+f(left):'Цель '+f(g)+' выполнена 🎉')+rateLine()+'</div></div>'
-           +'<div class="c"><div id="tm" class="mu" style="margin-bottom:6px"></div><button class="b s" style="margin:0" onclick="shift()">'+(S.ss?'Закончить смену':'Начать смену')+'</button></div>'
-           +'<div class="c"><h2>Новый заказ</h2><div class="g"><label>Сумма, ₽<input id="s" type="number" inputmode="decimal"></label><label>Км<input id="k" type="number" inputmode="decimal"></label><label>Минут<input id="m" type="number" inputmode="decimal"></label></div>'
-           +'<div class="g2" style="margin-top:8px"><label>Комиссия, ₽ (пусто = по %)<input id="cm" type="number" inputmode="decimal"></label><label>Автоплатежи, ₽<input id="dd" type="number" inputmode="decimal"></label></div><div id="mt" class="mu" style="margin-top:8px"></div>'
-           +'<button class="b" onclick="add()">Добавить заказ</button>'
-           +'<label class="b s" style="color:var(--tx);font-size:16px">📷 Из скриншота (можно несколько)<input type="file" accept="image/*" multiple onchange="ocr(this.files)"></label><div id="oc" class="mu" style="margin-top:8px"></div></div>'
-           +'<div class="c"><h2>Расходы сегодня</h2>'+row("Выручка",f(d.sum))+row("Комиссия","−"+f(d.c))+row("Налог","−"+f(d.t))+row("Бензин","−"+f(d.fu))+row("Износ и ТО","−"+f(d.w))+(d.d?row("Автоплатежи","−"+f(d.d)):"")+row("Аренда авто","−"+f(d.r))+'</div>';
-          }
-          function shift(){if(S.ss){S.ss=null}else{S.ss=Date.now()}save();render()}
-          function tick(){var e=$("tm");if(!e)return;if(!S.ss){e.textContent="Смена не начата";return}
-           var m=Math.floor((Date.now()-S.ss)/60000),d=dayStats(day(Date.now()));
-           e.textContent="Смена идёт "+Math.floor(m/60)+" ч "+m%60+" мин"+(m>5?" · "+f(d.net/(m/60))+"/час":"")}
-          setInterval(tick,30000);
-          function num(i){var x=parseFloat(String($(i).value).replace(",","."));return isFinite(x)?x:0}
-          function add(){var s=num("s");if(s<=0){$("oc").textContent="Введите сумму заказа";return}
-           var t=meta&&meta.t?meta.t:Date.now(),cr=String($("cm").value).trim();
-           if(meta&&S.o.some(function(x){return meta.id?x.id===meta.id:Math.abs(x.t-t)<60000&&x.sum===s})){$("oc").textContent="Такой заказ уже добавлен";return}
-           var o={t:t,sum:s,km:num("k"),min:num("m"),com:cr===""?null:num("cm"),ded:num("dd")};
-           var pre=meta&&meta.pre,rp=false;
-           if(meta){o.id=meta.id||"";o.tariff=meta.tariff||"";o.pay=meta.pay||"";o.from=meta.from||"";o.to=meta.to||"";if(pre)o.pre=1}
-           if(pre&&S.o.some(function(x){return x.pre&&x.sum===s&&x.to===o.to&&Math.abs(x.t-t)<36e5})){$("oc").textContent="Такой заказ в пути уже добавлен";return}
-           if(meta&&!pre){var bi=-1,bd=216e5;S.o.forEach(function(x,i){if(x.pre&&(!x.tariff||!o.tariff||x.tariff.slice(0,4)===o.tariff.slice(0,4))){var d=Math.abs(x.t-t);if(d<bd){bd=d;bi=i}}});
-            if(bi>=0){var q=S.o.splice(bi,1)[0];if(!o.km&&q.km)o.km=q.km;if(!o.min&&q.min)o.min=q.min;rp=true}}
-           S.o.push(o);S.o.sort(function(a,b){return a.t-b.t});meta=null;save();render();if(rp)$("oc").textContent="Предварительная запись заменена итоговой"}
-
-          function vOrders(){
-           var l=S.o.slice().reverse().slice(0,40);
-           if(!l.length)return '<div class="c mu">Заказов ещё нет</div>';
-           return '<div class="c"><h2>Последние заказы</h2>'+l.map(function(o){var i=S.o.indexOf(o),k=calc(o);
-            return '<div class="r"><span>'+fd(o.t)+(o.tariff?' · '+esc(o.tariff):'')+' · '+f(o.sum)+(o.pre?' · предв.':'')+'<br>'+rateTag(o)+'<span class="mu">'+(o.km?o.km+' км'+(o.km>0?' · '+(k.net/o.km).toFixed(1)+' ₽/км':''):'км не указаны')+(o.min?', '+o.min+' мин':'')+(o.pay?' · '+esc(o.pay):'')+(o.from||o.to?'<br>'+(o.from?esc(o.from)+' ':'')+'→ '+esc(o.to||"?"):'')+'</span></span><span><b class="'+(k.net>=0?"ok":"bad")+'">'+f(k.net)+'</b><button class="x" onclick="del('+i+')">'+(pend==i?'точно?':'✕')+'</button></span></div>'}).join("")+'</div>';
-          }
-          function del(i){if(pend==i){S.o.splice(i,1);pend=-1;save()}else pend=i;render()}
-
-          function vHist(){
-           var ds={};S.o.forEach(function(o){ds[day(o.t)]=1});var keys=Object.keys(ds).sort().reverse();
-           var now=new Date(),mk=now.getFullYear()+"-"+p2(now.getMonth()+1),ms=0,mg=0,mn=0,dn=0,best=null,worst=null;
-           var rows=keys.map(function(k){var a=dayStats(k);if(k.slice(0,7)==mk){ms+=a.net;mg+=a.sum;dn++}
-            if(!best||a.net>best.net)best={k:k,net:a.net};if(!worst||a.net<worst.net)worst={k:k,net:a.net};
-            return row(k.slice(8)+"."+k.slice(5,7)+' <span class="mu">'+a.n+' зак., '+f(a.sum)+'</span>',f(a.net),a.net>=0?"ok":"bad")}).join("");
-           var wk=0,w7=Date.now()-7*864e5;keys.forEach(function(k){if(new Date(k).getTime()>=w7)wk+=dayStats(k).net});
-           return '<div class="c"><h2>Итоги</h2>'+row("За 7 дней",f(wk))+row("За месяц",f(ms))+row("Выручка за месяц",f(mg))+row("Рабочих дней в месяце",dn)
-           +(best?row("Лучший день",best.k.slice(8)+"."+best.k.slice(5,7)+" · "+f(best.net))+row("Худший день",worst.k.slice(8)+"."+worst.k.slice(5,7)+" · "+f(worst.net)):"")+'</div>'
-           +bkAll()+(rows?'<div class="c"><h2>По дням</h2>'+rows+'</div>':'<div class="c mu">История пока пуста</div>')
-           +'<label class="b s" style="color:var(--tx);font-size:16px">⬆️ Импорт CSV (отчёт парка)<input type="file" accept=".csv,.txt" onchange="imp(this.files[0])"></label>'
-           +'<button class="b s" onclick="exp()">⬇️ Выгрузить заказы в CSV</button><div id="im" class="mu" style="margin-top:8px"></div>';
-          }
-          function exp(){var t="дата;сумма;км;минут;тариф;комиссия;автоплатежи;чистыми\n"+S.o.map(function(o){var k=calc(o);return [day(o.t),o.sum,o.km,o.min||0,o.tariff||"",Math.round(k.c),o.ded||0,Math.round(k.net)].join(";")}).join("\n");
-           var e=$("im");e.innerHTML='<textarea id="csv" rows="8" style="width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:8px"></textarea>';$("csv").value=t;
-           var ok=function(){e.insertAdjacentHTML("afterbegin","Скопировано, вставьте в заметки или таблицу<br>")};
-           try{navigator.clipboard.writeText(t).then(ok,function(){})}catch(x){}}
-          function imp(file){if(!file)return;var r=new FileReader();r.onload=function(){
-           var L=String(r.result).split(/\r?\n/).filter(function(x){return x.trim()}),sep=(L[0].split(";").length>L[0].split(",").length)?";":",";
-           var H=L[0].toLowerCase().split(sep),hd=H.some(function(x){return isNaN(parseFloat(x))}),ci=0,si=1,ki=2;
-           if(hd){H.forEach(function(x,i){if(/дат/.test(x))ci=i;else if(/сумм|цен|стоим|доход/.test(x))si=i;else if(/км|дист/.test(x))ki=i});L.shift()}
-           var n=0;L.forEach(function(l){var c=l.split(sep),s=parseFloat((c[si]||"").replace(/\s/g,"").replace(",",".")),k=parseFloat((c[ki]||"0").replace(",","."))||0;
-            if(!(s>0))return;var m=(c[ci]||"").match(/(\d{1,4})[.\-\/](\d{1,2})[.\-\/](\d{1,4})/),t=Date.now();
-            if(m){var a=+m[1],b=+m[2],y=+m[3];t=a>31?new Date(a,b-1,y,12).getTime():new Date(y,b-1,a,12).getTime()}
-            S.o.push({t:t,sum:s,km:k,min:0});n++});
-           S.o.sort(function(a,b){return a.t-b.t});save();render();$("im").textContent="Добавлено заказов: "+n};r.readAsText(file)}
-
-          function vSet(){
-           var F=[["com","Комиссия сервиса и парка, %"],["tax","Налог, % (с дохода после комиссии)"],["cons","Расход, л на 100 км"],["fuel","Цена бензина, ₽/л"],["rent","Аренда авто, ₽ за день"],["wear","Износ и ТО, ₽ за км"],["goal","Цель на день, ₽ чистыми"],["norm","Норма, ₽ чистыми в час"],["low","Нижняя граница «среднего», ₽/час"],["maxidle","Простой дольше, мин, считать перерывом"]];
-           return '<div class="c"><h2>Настройки</h2><div class="g2">'+F.map(function(x){return '<label>'+x[1]+'<input type="number" inputmode="decimal" value="'+S.set[x[0]]+'" oninput="st(\''+x[0]+'\',this.value)"></label>'}).join("")+'</div></div>'
-           +ovCard()+'<button class="b s" onclick="if(confirm(\'Удалить все заказы?\')){S.o=[];save();render()}">Удалить все заказы</button>';
-          }
-          function st(k,v){var x=parseFloat(String(v).replace(",","."));S.set[k]=isFinite(x)?x:0;save()}
-
-          var BASE=new URL("ocr/",location.href).href,wk=null;
-          var MON={"января":0,"февраля":1,"марта":2,"апреля":3,"мая":4,"июня":5,"июля":6,"августа":7,"сентября":8,"октября":9,"ноября":10,"декабря":11};
-          function nm(t,re){var m=t.match(re);if(!m)return null;var v=parseFloat(m[1].replace(/[\s\u00a0\u202f]/g,"").replace(",","."));return isFinite(v)?v:null}
-          var NUM="[^\\d\\n]*?(\\d[\\d \\u00a0\\u202f]*(?:[.,]\\d{1,2})?)";
-          function parseOrder(t){
-           t=t.replace(/[\u2212\u2013\u2014]/g,"-");var o={};
-           o.sum=nm(t,new RegExp("Оплата\\s+от\\s+пассажир[а-я]*"+NUM,"i"));
-           o.com=nm(t,new RegExp("Комисси[а-я]*"+NUM,"i"));
-           o.ded=nm(t,new RegExp("Автоплатеж[а-я]*"+NUM,"i"));
-           o.income=nm(t,new RegExp("Ваш\\s+доход"+NUM,"i"));
-           o.total=nm(t,new RegExp("Итого"+NUM,"i"));
-           o.km=nm(t,/Пробег[^\d\n]*?(\d+(?:[.,]\d+)?)/i);if(o.km==null)o.km=nm(t,/(\d+(?:[.,]\d+)?)\s*км/i);
-           var du=t.match(/Длительность[^\d\n]*?(\d{1,3}):(\d{2})(?::(\d{2}))?/i);
-           if(du)o.min=du[3]!=null?(+du[1])*60+(+du[2]):Math.round((+du[1])+(+du[2])/60);else o.min=nm(t,/(\d+)\s*мин/i);
-           var id=t.match(/Номер\s+заказа[^\d\n]*?(\d{5,})/i);if(id)o.id=id[1];
-           var tf=t.match(/Тариф[ \t]+([\p{L}][\p{L}+ ]*)/u);if(tf)o.tariff=tf[1].trim();
-           var m=t.match(/(\d{1,2})\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)[^\n]*?(\d{1,2})[:.](\d{2})[ \t]*[^\p{L}\d\n]*[ \t]*([\p{L}][\p{L}+ ]*)?/iu);
-           if(m){var n=new Date(),y=n.getFullYear(),d=new Date(y,MON[m[2].toLowerCase()],+m[1],+m[3],+m[4]);if(d-n>864e5)d=new Date(y-1,d.getMonth(),d.getDate(),d.getHours(),d.getMinutes());o.t=d.getTime();if(m[5]&&!o.tariff)o.tariff=m[5].trim()}
-           if(/Безналичн|Оплата\s+карто/i.test(t))o.pay="Безнал";else if(/Наличн/i.test(t))o.pay="Наличные";
-           var a=t.match(/(?:^|[\s])Откуда[ \t]*\n+[ \t]*([^\n]+)/),b=t.match(/(?:^|[\s])Куда[ \t]*\n+[ \t]*([^\n]+)/);
-           if(a)o.from=a[1].trim();if(b)o.to=b[1].trim();
-           var sp=nm(t,new RegExp("Стоимость\\s+поездки"+NUM,"i"));
-           o.pre=/Завершить/.test(t)&&sp!=null&&o.income==null&&o.total==null&&o.sum==null;
-           if(o.pre){o.sum=sp;
-            var L=t.split("\n"),ix=L.findIndex(function(l){return /Оплата\s+(карто|налич)/i.test(l)});
-            for(var j=ix-1;ix>0&&j>=0;j--){var l=L[j].trim();if(/\d{1,2}:\d{2}$/.test(l)&&/\p{L}{4,}/u.test(l)){var w=l.replace(/\s*\d{1,2}:\d{2}$/,"").split(/\s+/);while(w.length>1&&/^[^\p{Ll}]{1,4}$/u.test(w[0]))w.shift();if(!o.to)o.to=w.join(" ");break}}
-            var tm=t.match(/(Комфорт\+|Комфорт|Эконом|Бизнес|Премьер|Элит|Минивэн|Детский|Доставка|Курьер|Грузовой|Экспресс)/);if(tm&&!o.tariff)o.tariff=tm[1]}
-           return o}
-          function merge(a,b){for(var k in b)if(a[k]==null||a[k]==="")a[k]=b[k];return a}
-          async function ocr(fl){
-           var arr=fl.length!==undefined?Array.from(fl):[fl];if(!arr.length)return;var e=$("oc");e.textContent="Загружаю распознавание…";
-           try{
-            if(!window.Tesseract)await new Promise(function(res,rej){var sc=document.createElement("script");sc.src=BASE+"tesseract.min.js";sc.onload=res;sc.onerror=function(){rej(new Error("не загрузился tesseract.min.js"))};document.head.appendChild(sc)});
-            if(!window.LCK){e.textContent="Проверяю файл языка…";var lr=await fetch(BASE+"lang/rus.traineddata"),lb=lr.ok?await lr.arrayBuffer():null;
-             if(!lb||lb.byteLength<1000000)throw new Error("файл языка не найден (код "+lr.status+", размер "+(lb?lb.byteLength:0)+")");window.LCK=1}
-            if(!wk)wk=await Promise.race([Tesseract.createWorker("rus",1,{workerPath:BASE+"worker.min.js",corePath:BASE,langPath:BASE+"lang",gzip:false,cacheMethod:"none",workerBlobURL:false,
-             errorHandler:function(x){var y=$("oc");if(y)y.textContent="Ошибка: "+(x&&x.message||x)},
-             logger:function(m){window.LST=m.status;var x=$("oc");if(x)x.textContent=m.status==="recognizing text"?"Распознаю… "+Math.round(m.progress*100)+"%":"Подготовка: "+m.status+" "+Math.round((m.progress||0)*100)+"%"}}),
-             new Promise(function(_,rej){setTimeout(function(){rej(new Error("слишком долго, последний шаг: "+(window.LST||"нет данных")))},150000)})]);
-            var ps=[];
-            for(var i=0;i<arr.length;i++){var r=await wk.recognize(arr[i]);ps.push(parseOrder(r.data.text));var q=$("oc");if(q&&arr.length>1)q.textContent="Распознано "+(i+1)+" из "+arr.length}
-            var gs=groupP(ps);if(gs.length>1)batchAdd(gs);else done(gs[0]||ps[0]||{})
-           }catch(x){wk=null;var y=$("oc");if(y)y.textContent="Ошибка распознавания: "+(x&&x.message||x)}}
-          function done(o){
-           tab=0;render();var e=$("oc");
-           var inc=o.income!=null?o.income:o.total;
-           if(o.sum==null&&inc!=null&&o.com!=null)o.sum=Math.round((inc+o.com+(o.ded||0))*100)/100;
-           if(o.sum==null&&inc!=null){o.sum=inc;if(o.com==null)o.com=0}
-           if(o.sum==null){e.textContent="Сумму найти не удалось. Загрузите экран завершённого заказа с блоком «Расчёт стоимости»";return}
-           if(o.com==null&&inc!=null)o.com=Math.max(0,Math.round((o.sum-inc-(o.ded||0))*100)/100);
-           $("s").value=o.sum;$("k").value=o.km||"";$("m").value=o.min||"";$("cm").value=o.com!=null?o.com:"";$("dd").value=o.ded||"";
-           var pre=!!o.pre&&inc==null;
-           meta={t:o.t,id:o.id,pre:pre,tariff:o.tariff,pay:o.pay,from:o.from,to:o.to};showMeta();
-           e.textContent=pre?"Заказ в пути: сумма предварительная, комиссия по проценту из настроек. После завершения загрузите итоговые скриншоты, запись обновится. Км введите вручную.":"Проверьте данные и нажмите «Добавить заказ»"+(o.km?"":". Расстояния на этом экране нет, введите км вручную")}
-
-          render();importDumps();
-          if(location.search.indexOf("shared=1")>-1&&window.caches){caches.open("shared").then(function(c){return c.match("shared-img")}).then(function(r){return r&&r.blob()}).then(function(b){if(b)ocr(b)});history.replaceState(null,"","./")}
-          </script>
-          </body>
-          </html>
-          EOF
-          cat > app/setup.py <<'EOF'
-          import base64, os, re
-          a = "android/app/"
-          open(a + "debug.keystore", "wb").write(base64.b64decode(open("debug.keystore.b64").read()))
-          g = open(a + "build.gradle").read()
-          if "signingConfigs" not in g:
-              g = g.replace("    buildTypes {", "    signingConfigs {\n        debug {\n            storeFile file('debug.keystore')\n            storePassword 'android'\n            keyAlias 'androiddebugkey'\n            keyPassword 'android'\n        }\n    }\n    buildTypes {", 1)
-          g = re.sub(r"versionCode \d+", "versionCode " + os.environ.get("RUN", "2"), g, 1)
-          open(a + "build.gradle", "w").write(g)
-          r = a + "src/main/res/"
-          open(r + "values/ic_launcher_background.xml", "w").write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#F2C230</color>\n</resources>')
-          try:
-              from PIL import Image, ImageDraw, ImageFont
-              fp = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-              def mk(sz, bg):
-                  im = Image.new("RGBA", (sz, sz), bg)
-                  ImageDraw.Draw(im).text((sz / 2, sz / 2), "\u20bd", font=ImageFont.truetype(fp, int(sz * 0.5)), fill="#111111", anchor="mm")
-                  return im
-              for dn, l, f in (("mdpi", 48, 108), ("hdpi", 72, 162), ("xhdpi", 96, 216), ("xxhdpi", 144, 324), ("xxxhdpi", 192, 432)):
-                  d = r + "mipmap-" + dn + "/"
-                  mk(l, "#F2C230").save(d + "ic_launcher.png")
-                  mk(l, "#F2C230").save(d + "ic_launcher_round.png")
-                  mk(f, (0, 0, 0, 0)).save(d + "ic_launcher_foreground.png")
-          except Exception as e:
-              print("icons skipped:", e)
-          import shutil
-          j = a + "src/main/java/app/taxi/income/"
-          os.makedirs(j, exist_ok=True)
-          for f in ("MainActivity.java", "TaxiPlugin.java", "TaxiService.java", "Logic.java"):
-              shutil.copy("native/" + f, j + f)
-          os.makedirs(r + "xml", exist_ok=True)
-          shutil.copy("native/taxi_service.xml", r + "xml/taxi_service.xml")
-          sf = r + "values/strings.xml"
-          st = open(sf, encoding="utf-8").read()
-          if "taxi_service_desc" not in st:
-              st = st.replace("</resources>", '    <string name="taxi_service_desc">Читает текст экрана приложений Яндекса и показывает подсказку по заказу. Данные остаются на телефоне.</string>\n</resources>')
-              open(sf, "w", encoding="utf-8").write(st)
-          mf = a + "src/main/AndroidManifest.xml"
-          mt = open(mf, encoding="utf-8").read()
-          if "TaxiService" not in mt:
-              svc = '''        <service android:name=".TaxiService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.accessibilityservice.AccessibilityService" />
-                      </intent-filter>
-                      <meta-data android:name="android.accessibilityservice" android:resource="@xml/taxi_service" />
-                  </service>
-          '''
-              mt = mt.replace("</application>", svc + "    </application>")
-              open(mf, "w", encoding="utf-8").write(mt)
-          EOF
-          cat > app/debug.keystore.b64 <<'EOF'
-          MIIKJgIBAzCCCdAGCSqGSIb3DQEHAaCCCcEEggm9MIIJuTCCBcAGCSqGSIb3DQEHAaCCBbEEggWtMIIFqTCCBaUGCyqGSIb3DQEMCgECoIIFQDCCBTwwZgYJKoZIhvcNAQUNMFkwOAYJKoZIhvcNAQUMMCsEFARaZKL53CoHAx8EO9J8GmRoch2yAgInEAIBIDAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQfDaM3T2z2Rszk4gnHybCewSCBNBPNXe+8XTI8ZGgGKjbtna+PgAdXgIejIKEeShOJfOWAYc7VBzxIPGJ7zgWbKzkSsxwBn0Zhl4q6RmZdpKD6greAL2nJDSqyWeh3FipJdkQ81bH+C4m3vTBr07+1HvAwxhor/apGx0Y2FV3z/wbvoUWPBNpWBDgmPegiJ5O9q+2bTUCbAaamY1Sx3ln47ngCgPgxFn4qkBgaqA6yG4tmSnFRzZgGAhJ1LvFBcC/RhLhRcioXMSTn5jof4F1JeKwDMxk+gcVNjwoUuS1ByQZlTiEdE62aL9ZbMXBAmmJWzd9MtY9V5wfKSCwtSt5BUwznpgxJLnak87DI6lYO1GSh6KQWLAB9wR9d7bQ4lih4twMet2s/aI9l64WiuBHoR6HQNM6scBJGdW9ttgFzWVvU5Taoq5Ir0hPBsv16x/ZhXNd7DDLLVb6gKuOclb8ZlEUrVEDOjlc5DNmiRZKK4R1oR125EK+EVY0k2aUQiSc2FKK4cdEgFQErfPjhEQXl7CIlkRFWtfz+tUrH8Th5m6tj6eqB5Z5phKFivjlDaenPvpyeu0bVsodvtWWuxxQldYf3CzG4hRzGHlRoOdx/aNS2ShRFW2IXLkcsgzdSGCJ9LT43CAz5BLy5laBgSBHVzizeuDcRdkFu4V3ilVjtdga4F4XUTYe9jppn7FVIX71KN4ltsZCqi2kgd2yjNKGLKh2L8A2wMLcxMexwJyntcwB8l3HiqJ7o6adaHYQdLWl8lDTDQRb6Un72Pkp8x34u5IxTRT855Ekw9waCxS8xZrY8JDt+H4PXEzuDhZqwJlE3gJNUNFw+M9QorYuHXe7VRNfaZlqiq62KrMlsXa2O9pc4nYaDtiD0ASmMmAw3umwSgJ9BKwQB7xt1EmlPDCWLbRm12Wbd+BPWjP7fhwPIW5tAXmXCBrvR4ExExdacJ7K2E0s1e4X94BPN85j8Oz6446ZFpn3zTIwcWfuxEAvdbqZJq3Yqcy84V0QHng7k+mj9AN+VjgSnVJwIvS7UdT8mFaVoh5VXlzFecNTDf1EwcLR2HWXHHS8Let+y+CYVH6aeBl0ZHqasG6qaFUYmK94jLsAm9KZATOzZhD29ZckZw+0V+gbdGpfcZWNKi3dXK25cbpSAzs7yTn+rbSgvwmsfx2BwAJJdAqxxoXLvUAAM6u8emK/TrYhILvkRESTm/IA7z51+LwmoPhVc/O59jmVtM3Ks5CDLYotEL4CVRhvvoPT8V1fd01Zmm/H3oyn5N9cnC9cj2YtzUmeKBqX4YmOAhBpzNtGzuNJ6aJzFtwl3MEjpdCaG2MS9uro3H+YHu6Or3FZTIcZCPeO6+XJ0MTZDFloS6zJuVwriU0YfQROealwgzUhyEDdPjowVcuCG2aMVWLzXQv3xw7x6OlazdRKqyyGNLRbBc/2PmFTpqIEjreSSkUpgWYmbuCzG0r55I37XTXy1ghJj+h0rTATH1wgAJ8mzj5n60x2VpTe4tmTnDsU52HfUfZW5UYVG0lGkrHPFN87jgoKMNHdZOmBgoseQSIvXAUazQHFxQOmEvi5VVEcUacGnaFkpkkpEFRZp5zXDk9YkXKNFCVEb3qvocc8Id0BCjMdLyhDnGaGVJRTJmZNiIGRy6lo06npeIRs198IbtI1+jFSMC0GCSqGSIb3DQEJFDEgHh4AYQBuAGQAcgBvAGkAZABkAGUAYgB1AGcAawBlAHkwIQYJKoZIhvcNAQkVMRQEElRpbWUgMTc5Njg3MzkzMDY5MzCCA/EGCSqGSIb3DQEHBqCCA+IwggPeAgEAMIID1wYJKoZIhvcNAQcBMGYGCSqGSIb3DQEFDTBZMDgGCSqGSIb3DQEFDDArBBTbqCiOpMf/2v/pnsTIYmyWGupjuQICJxACASAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEEAuuFW984g4Z5AfeVpEg++AggNgfXp4woGWvK/SDXl0HLh2VO/l73JNSkfTsRcHpQG/1UX4XIGoKendHYqFriGBnvRtAiugseuJ7ZVWIskKn+2vrJVyeFY8KBccKCTM9m4oH8DLlPmAVdMWjkkeAAzR7ryU9jzhlbo/OvwByTAd+k5jr7qWI7YCYcsEZOQ17Iwk62KIrj2UHa6ceLfsqDfifLNGQvkEQjsKB87YAS7NA3XsfQkSGHyQqDMH0WLoXd0+Y+gdTdpBI6Xro4YZj+aK8KH/W1LkLxf7Ies89bUUhykCt4q4Qc9UxuxAFm5SNKmJOXWZUFRQqDoEKfnEllkDiPehrudTG40l0XMDcNDIFYRkUJ6pjXOZLlZbX+wDOsfDEdUMre+th1q2MwxtDLgU3/ZpRFxLi4CFc2FGs5ZcVbm9kVDQ+wTIFnNwvnoTpxZ41j1kxQ3Xe+0GA4CB/l4pSGo0jFlxvtquoP3wSPGq0sMi5D6UM80E25hWwKakNs5sqVVQA3m1I/M6peSk4T/YTXX5ts7FRDRnNyUeQZwgsByEAnX6KfliN8D/BwTmZ58fAw365fRiSvK3wDshBAvJbjcSDw7kIuEK/oKAoiYl4i+J9+xbPgFJezkfR01/WRm+z/wvgR/dzlg2XG+ZL4JEVmbDpXyJSaRBvKO73CNWxvqdE0FafaaL5bnFwc07TTxvbwgq61Flp+0167VbHnFMH/jYTF2Z4grhm1Nquap0dTt1zmqOB5X7/CvDl70W13kJVQtTrbD0InGFE1qRontE/Vz8sYHue7UVAFjBwSniU7kdVqv7CvCcDOdsSLI8siPerCaHDYhkTvBdoCjYlSzc+DalWtePYKU8f+ouRwBmwg3FYTNwK1MuZmtQV2sriY0h5/uDwK2O8Xoz73JBgFWV6YLUCErMInhC4GEA/xqS0f54UaKu1zWTOAdyO+BuE4HNndOeyihrOw6ZN7/dB51lWhFX0zTbj0XqUxBbRT3MOQ/S3QTFoNT+bQdJl1TS8UrxO64uPPULsbHO76aX9sekeBxnTqkV2wl5y+Mrx2ExZPT8xt8LFLqsPSuRoSDziKAVoNmWfolp8BbDDTn8o+Z6wmCHuFTc6zceuPvEF1Fu3HKODZD/lswI55ouUyBw9989X6cOr5SLmVZ/xAz+FJFO5LVfME0wMTANBglghkgBZQMEAgEFAAQg60NIetCYBImxg8BulEPhtDvIJr/UxBqf74iMjpf3rF0EFCK3QBY1Lhj7+qjPXUf3NWxFNhLEAgInEA==
-          EOF
-          cat > app/native/MainActivity.java <<'EOF'
-          package app.taxi.income;
-
-          import android.os.Bundle;
-          import com.getcapacitor.BridgeActivity;
-
-          public class MainActivity extends BridgeActivity {
-              @Override
-              public void onCreate(Bundle savedInstanceState) {
-                  registerPlugin(TaxiPlugin.class);
-                  super.onCreate(savedInstanceState);
+          function vZones(){
+            var r=zstats(),s=S.set,h="";
+            var denom=(1-(Number(s.com)||0)/100)*(1-(Number(s.tax)||0)/100);
+            var varPerKm=((Number(s.cons)||0)/100)*(Number(s.fuel)||0)+(Number(s.wear)||0);
+            var rows=r.Z.map(function(a){
+              var rt=a.hrs>0?a.net/a.hrs:0, thr="";
+              if(a.n>=5 && denom>0.05){
+                var hv=a.hrs/a.n, kk=a.km/a.n;
+                var need=((Number(s.norm)||0)*hv + kk*varPerKm)/denom;
+                thr='<br><span class="mu">брать от ~'+(Math.ceil(Math.max(0,need)/50)*50)+' ₽</span>';
+              } else {
+                thr='<br><span class="mu">мало данных ('+a.n+' из 5)</span>';
               }
-          }
-          EOF
-          cat > app/native/TaxiPlugin.java <<'EOF'
-          package app.taxi.income;
-
-          import android.content.Context;
-          import android.content.Intent;
-          import android.content.SharedPreferences;
-          import android.provider.Settings;
-          import com.getcapacitor.JSObject;
-          import com.getcapacitor.Plugin;
-          import com.getcapacitor.PluginCall;
-          import com.getcapacitor.PluginMethod;
-          import com.getcapacitor.annotation.CapacitorPlugin;
-
-          @CapacitorPlugin(name = "Taxi")
-          public class TaxiPlugin extends Plugin {
-              private SharedPreferences sp() {
-                  return getContext().getSharedPreferences("taxi", Context.MODE_PRIVATE);
-              }
-
-              @PluginMethod
-              public void saveConfig(PluginCall call) {
-                  String j = call.getString("json");
-                  if (j != null) sp().edit().putString("cfg", j).apply();
-                  call.resolve();
-              }
-
-              @PluginMethod
-              public void status(PluginCall call) {
-                  String en = Settings.Secure.getString(getContext().getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-                  boolean on = en != null && en.contains(getContext().getPackageName() + "/");
-                  JSObject r = new JSObject();
-                  r.put("enabled", on);
-                  r.put("dump", sp().getString("dump", ""));
-                  r.put("last", sp().getString("last", ""));
-                  r.put("pkgs", sp().getString("pkgs", ""));
-                  call.resolve(r);
-              }
-
-              @PluginMethod
-              public void openSettings(PluginCall call) {
-                  Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
-                  i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                  getContext().startActivity(i);
-                  call.resolve();
-              }
-
-              @PluginMethod
-              public void takeDumps(PluginCall call) {
-                  String q = sp().getString("queue", "[]");
-                  sp().edit().putString("queue", "[]").apply();
-                  JSObject r = new JSObject();
-                  r.put("json", q);
-                  call.resolve(r);
-              }
-          }
-          EOF
-          cat > app/native/TaxiService.java <<'EOF'
-          package app.taxi.income;
-
-          import android.accessibilityservice.AccessibilityService;
-          import android.content.SharedPreferences;
-          import android.graphics.Color;
-          import android.graphics.PixelFormat;
-          import android.graphics.Rect;
-          import android.graphics.Typeface;
-          import android.graphics.drawable.GradientDrawable;
-          import android.os.Handler;
-          import android.os.Looper;
-          import android.view.Gravity;
-          import android.view.WindowManager;
-          import android.view.accessibility.AccessibilityEvent;
-          import android.view.accessibility.AccessibilityNodeInfo;
-          import android.widget.TextView;
-          import java.util.ArrayList;
-          import java.util.List;
-          import org.json.JSONArray;
-          import org.json.JSONObject;
-
-          public class TaxiService extends AccessibilityService {
-              private final Handler h = new Handler(Looper.getMainLooper());
-              private boolean pending = false;
-              private WindowManager wm;
-              private TextView ov;
-              private String lastText = "";
-              private String lastQ = "";
-              private String lastPk = "";
-              private final Runnable scan = new Runnable() {
-                  @Override
-                  public void run() {
-                      pending = false;
-                      try {
-                          doScan();
-                      } catch (Throwable e) {
-                          // служба не должна падать из-за неожиданного экрана
-                      }
-                  }
-              };
-              private final Runnable hide = new Runnable() {
-                  @Override
-                  public void run() {
-                      removeOv();
-                  }
-              };
-
-              private boolean isYandex(String pk) {
-                  return pk.startsWith("ru.yandex") || pk.startsWith("com.yandex");
-              }
-
-              @Override
-              public void onAccessibilityEvent(AccessibilityEvent e) {
-                  CharSequence p = e.getPackageName();
-                  if (p == null) return;
-                  String pk = p.toString();
-                  if (pk.equals(getPackageName())) return;
-                  if (!isYandex(pk)) {
-                      if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-                              && !pk.equals("com.android.systemui") && !pk.contains("inputmethod") && !pk.contains("keyboard")) {
-                          notePkg(pk);
-                          removeOv();
-                      }
-                      return;
-                  }
-                  notePkg(pk);
-                  if (!pending) {
-                      pending = true;
-                      h.postDelayed(scan, 350);
-                  }
-              }
-
-              @Override
-              public void onInterrupt() {
-                  removeOv();
-              }
-
-              private void notePkg(String pk) {
-                  if (pk.equals(lastPk)) return;
-                  lastPk = pk;
-                  SharedPreferences sp = getSharedPreferences("taxi", MODE_PRIVATE);
-                  String old = sp.getString("pkgs", "");
-                  if (old.contains(pk)) return;
-                  String n = pk + (old.isEmpty() ? "" : ", " + old);
-                  if (n.length() > 200) n = n.substring(0, 200);
-                  sp.edit().putString("pkgs", n).apply();
-              }
-
-              private void collect(AccessibilityNodeInfo n, List<Logic.Item> out, int depth) {
-                  if (n == null || depth > 40) return;
-                  CharSequence t = n.getText();
-                  if (t == null || t.length() == 0) t = n.getContentDescription();
-                  if (t != null && t.length() > 0) {
-                      Rect r = new Rect();
-                      n.getBoundsInScreen(r);
-                      if (r.width() > 0 && r.height() > 0) out.add(new Logic.Item(t.toString().trim(), r.top, r.left, r.height()));
-                  }
-                  for (int i = 0; i < n.getChildCount(); i++) collect(n.getChild(i), out, depth + 1);
-              }
-
-              private void doScan() throws Exception {
-                  AccessibilityNodeInfo root = getRootInActiveWindow();
-                  if (root == null) return;
-                  CharSequence rp = root.getPackageName();
-                  if (rp == null || !isYandex(rp.toString())) return;
-                  List<Logic.Item> items = new ArrayList<>();
-                  collect(root, items, 0);
-                  String text = Logic.rows(items);
-                  if (text.isEmpty()) return;
-                  SharedPreferences sp = getSharedPreferences("taxi", MODE_PRIVATE);
-                  if (!text.equals(lastText)) {
-                      lastText = text;
-                      sp.edit().putString("dump", text.length() > 4000 ? text.substring(0, 4000) : text).apply();
-                      if (Logic.isOrderScreen(text)) queue(sp, text);
-                  }
-                  JSONObject c = new JSONObject(sp.getString("cfg", "{}"));
-                  if (!c.optBoolean("on", false)) {
-                      removeOv();
-                      return;
-                  }
-                  double price = Logic.price(text);
-                  String dest = Logic.dest(items);
-                  if (!Logic.isCard(text, price, dest)) {
-                      removeOv();
-                      return;
-                  }
-                  String k = Logic.key(dest);
-                  JSONObject zs = c.optJSONObject("zones");
-                  String zone = zs != null ? zs.optString(k, "") : "";
-                  String l1, l2;
-                  int col;
-                  if (zone.isEmpty()) {
-                      col = Color.rgb(90, 90, 90);
-                      l1 = (int) price + " \u20bd";
-                      l2 = "Зона не указана: " + (k.isEmpty() ? dest : k);
-                  } else {
-                      JSONObject nn = c.optJSONObject("n");
-                      JSONObject nd = c.optJSONObject("need");
-                      JSONObject rt = c.optJSONObject("rate");
-                      int cnt = nn != null ? nn.optInt(zone, 0) : 0;
-                      double need = nd != null ? nd.optDouble(zone, -1) : -1;
-                      int rate = rt != null ? rt.optInt(zone, 0) : 0;
-                      if (need < 0) {
-                          col = Color.rgb(90, 90, 90);
-                          l1 = (int) price + " \u20bd \u00b7 " + zone;
-                          l2 = "мало данных по зоне (" + cnt + " из 5)";
-                      } else {
-                          int v = Logic.verdict(price, need);
-                          col = v == 0 ? Color.rgb(27, 138, 75) : v == 1 ? Color.rgb(217, 164, 0) : Color.rgb(192, 57, 43);
-                          l1 = (v == 0 ? "БЕРЁМ" : v == 1 ? "НА ГРАНИ" : "ДЕШЕВО") + " \u00b7 " + (int) price + " \u20bd";
-                          l2 = zone + " \u00b7 порог ~" + (int) need + " \u20bd" + (rate > 0 ? " \u00b7 \u2248" + rate + " \u20bd/ч" : "");
-                      }
-                  }
-                  sp.edit().putString("last", l1 + " | " + l2 + " | " + dest).apply();
-                  showOv(l1 + "\n" + l2, col);
-                  h.removeCallbacks(hide);
-                  h.postDelayed(hide, 25000);
-              }
-
-              private void queue(SharedPreferences sp, String text) {
-                  try {
-                      String hs = String.valueOf(text.hashCode());
-                      if (hs.equals(lastQ)) return;
-                      lastQ = hs;
-                      JSONArray a = new JSONArray(sp.getString("queue", "[]"));
-                      for (int i = 0; i < a.length(); i++) {
-                          if (a.getJSONObject(i).optString("h").equals(hs)) return;
-                      }
-                      JSONObject o = new JSONObject();
-                      o.put("ts", System.currentTimeMillis());
-                      o.put("h", hs);
-                      o.put("text", text);
-                      a.put(o);
-                      while (a.length() > 40) a.remove(0);
-                      sp.edit().putString("queue", a.toString()).apply();
-                  } catch (Exception e) {
-                      // пропускаем
-                  }
-              }
-
-              private int dp(int v) {
-                  return (int) (v * getResources().getDisplayMetrics().density);
-              }
-
-              private void showOv(String text, int col) {
-                  if (wm == null) wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-                  if (ov == null) {
-                      ov = new TextView(this);
-                      ov.setTextSize(18);
-                      ov.setTypeface(Typeface.DEFAULT_BOLD);
-                      ov.setGravity(Gravity.CENTER);
-                      ov.setPadding(dp(16), dp(10), dp(16), dp(10));
-                      WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                              WindowManager.LayoutParams.WRAP_CONTENT,
-                              WindowManager.LayoutParams.WRAP_CONTENT,
-                              WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                              WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-                              PixelFormat.TRANSLUCENT);
-                      lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-                      lp.y = dp(90);
-                      wm.addView(ov, lp);
-                  }
-                  GradientDrawable g = new GradientDrawable();
-                  g.setColor(col);
-                  g.setCornerRadius(dp(14));
-                  ov.setBackground(g);
-                  ov.setTextColor(col == Color.rgb(217, 164, 0) ? Color.BLACK : Color.WHITE);
-                  ov.setText(text);
-              }
-
-              private void removeOv() {
-                  h.removeCallbacks(hide);
-                  if (ov != null) {
-                      try {
-                          wm.removeView(ov);
-                      } catch (Exception e) {
-                          // уже убрано
-                      }
-                      ov = null;
-                  }
-              }
-
-              @Override
-              public void onDestroy() {
-                  removeOv();
-                  super.onDestroy();
-              }
-          }
-          EOF
-          cat > app/native/Logic.java <<'EOF'
-          package app.taxi.income;
-
-          import java.util.ArrayList;
-          import java.util.Collections;
-          import java.util.List;
-          import java.util.Locale;
-          import java.util.regex.Matcher;
-          import java.util.regex.Pattern;
-
-          public class Logic {
-              public static class Item {
-                  public String t;
-                  public int top, left, h;
-                  public Item(String t, int top, int left, int h) { this.t = t; this.top = top; this.left = left; this.h = h; }
-              }
-
-              static final Pattern PRICE = Pattern.compile("(\\d{1,3}(?:[\\s\\u00a0\\u202f]\\d{3})+|\\d+)(?:[.,](\\d{1,2}))?[\\s\\u00a0\\u202f]*\u20bd");
-              static final Pattern ADDR = Pattern.compile("(?iu)(улица|ул\\.|проспект|пр-кт|просп\\.|переулок|пер\\.|шоссе|бульвар|б-р|проезд|площадь|набережная|микрорайон|мкр|станица|ст-ца|посёлок|поселок|пос\\.|хутор|аул|снт|тупик|аллея|квартал|кп )");
-              static final String[] ORDER_MARK = {"Ваш доход", "Расчёт стоимости", "Расчет стоимости", "Номер заказа", "Пробег"};
-              static final String[] NOT_CARD = {"Завершить", "Завершен", "Ваш доход", "Итого", "Баланс", "Расчёт стоимости", "Расчет стоимости", "Оплата от пассажира", "Пробег", "Номер заказа"};
-
-              static void flush(StringBuilder sb, List<Item> row) {
-                  if (row.isEmpty()) return;
-                  Collections.sort(row, (a, b) -> Integer.compare(a.left, b.left));
-                  for (int i = 0; i < row.size(); i++) {
-                      if (i > 0) sb.append(' ');
-                      sb.append(row.get(i).t);
-                  }
-                  sb.append('\n');
-              }
-
-              /** Склеивает куски текста экрана в строки, как их видит человек. */
-              public static String rows(List<Item> in) {
-                  List<Item> l = new ArrayList<>(in);
-                  Collections.sort(l, (a, b) -> a.top != b.top ? Integer.compare(a.top, b.top) : Integer.compare(a.left, b.left));
-                  StringBuilder sb = new StringBuilder();
-                  List<Item> row = new ArrayList<>();
-                  int rt = 0;
-                  for (Item it : l) {
-                      int tol = Math.max(10, it.h / 2);
-                      if (!row.isEmpty() && it.top - rt > tol) { flush(sb, row); row.clear(); }
-                      if (row.isEmpty()) rt = it.top;
-                      row.add(it);
-                  }
-                  flush(sb, row);
-                  return sb.toString().trim();
-              }
-
-              public static double price(String t) {
-                  double best = 0;
-                  Matcher m = PRICE.matcher(t);
-                  while (m.find()) {
-                      String s = m.group(1).replaceAll("[\\s\\u00a0\\u202f]", "") + (m.group(2) != null ? "." + m.group(2) : "");
-                      double v = Double.parseDouble(s);
-                      if (v > best && v < 100000) best = v;
-                  }
-                  return best;
-              }
-
-              /** Адрес назначения: последний (самый нижний) кусок текста, похожий на адрес. */
-              public static String dest(List<Item> items) {
-                  Item best = null;
-                  for (Item it : items) {
-                      String s = it.t.trim();
-                      if (s.length() < 6 || !ADDR.matcher(s).find()) continue;
-                      if (best == null || it.top >= best.top) best = it;
-                  }
-                  return best == null ? null : best.t.trim();
-              }
-
-              /** Тот же ключ улицы, что и в веб-части приложения. */
-              public static String key(String a) {
-                  if (a == null) return "";
-                  return a.replaceFirst("(?iuU)[,\\s]*(?:д\\.?|дом|уч\\.?|кв\\.?|корп\\.?|стр\\.?)?\\s*\\d[\\s\\S]*$", "")
-                          .toLowerCase(new Locale("ru")).replaceAll("\\s+", " ").trim();
-              }
-
-              public static boolean isOrderScreen(String t) {
-                  for (String m : ORDER_MARK) if (t.contains(m)) return true;
-                  return false;
-              }
-
-              public static boolean isCard(String t, double price, String dest) {
-                  if (price <= 0 || dest == null) return false;
-                  for (String m : NOT_CARD) if (t.contains(m)) return false;
-                  return true;
-              }
-
-              /** 0 хороший, 1 на грани, 2 плохой. */
-              public static int verdict(double price, double need) {
-                  return price >= need ? 0 : price >= need * 0.85 ? 1 : 2;
-              }
-          }
-          EOF
-          cat > app/native/taxi_service.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-              android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
-              android:accessibilityFeedbackType="feedbackGeneric"
-              android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews"
-              android:canRetrieveWindowContent="true"
-              android:notificationTimeout="300"
-              android:description="@string/taxi_service_desc" />
-          EOF
-      - name: Install packages
-        working-directory: app
-        run: npm install
-      - name: Add Android and OCR files
-        working-directory: app
-        env:
-          RUN: ${{ github.run_number }}
-        run: |
-          pip install pillow || true
-          mkdir -p www/ocr/lang
-          cp node_modules/tesseract.js/dist/tesseract.min.js node_modules/tesseract.js/dist/worker.min.js www/ocr/
-          cp node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js www/ocr/
-          gunzip -c node_modules/@tesseract.js-data/rus/4.0.0_best_int/rus.traineddata.gz > www/ocr/lang/rus.traineddata
-          npx cap add android
-          python3 setup.py
-          npx cap sync android
-      - name: Build APK
-        working-directory: app/android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: taxi-apk
-          path: app/android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cp app/android/app/build/outputs/apk/debug/app-debug.apk taxi.apk
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest taxi.apk --title "Такси доход" --notes "Свежая сборка"
+              return '<div class="r"><span><b>
