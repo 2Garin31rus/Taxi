@@ -33,7 +33,7 @@ jobs:
           set -e
           mkdir -p app/www app/native
 
-          printf '%s\n' '{"name":"taxi-income","version":"1.7.0","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
+          printf '%s\n' '{"name":"taxi-income","version":"1.7.1","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
           printf '%s\n' '{"appId":"app.taxi.income","appName":"Такси доход","webDir":"www"}' > app/capacitor.config.json
 
           cat <<'HTML_EOF' > app/www/index.html
@@ -124,7 +124,7 @@ jobs:
             list.forEach(function(x){
               if(!x||!(Number(x.sum)>0)||!x.t)return;
               var exists=S.o.some(function(cur){
-                return (x.id&&cur.id&&String(x.id)===String(x.id))
+                return (x.id&&cur.id&&String(x.id)===String(cur.id))
                   || (Math.abs(Number(cur.t)-Number(x.t))<60000 && Math.abs(Number(cur.sum)-Number(x.sum))<0.5);
               });
               if(!exists){S.o.push(x);added++;}
@@ -342,7 +342,7 @@ jobs:
             +'<button class="b s" onclick="ovToggle()">'+(S.set.overlay?'Скрывать плашку':'Постоянная плашка в Яндексе')+'</button>'
             +'<button class="b s" onclick="TX.openSettings()">Открыть специальные возможности</button>'
             +'<button class="b s" onclick="ovDump()">Показать, что видит служба на экране</button><div id="dp" style="margin-top:8px"></div>'
-            +'<div class="mu" style="margin-top:8px">Виджет реагирует на входящие заказы, не срабатывает на навигатор и предзаказы, а на самой плашке есть кнопка сворачивания.</div></div>';
+            +'<div class="mu" style="margin-top:8px">Виджет можно перетаскивать пальцем по экрану, расчёт принятого заказа сохраняется, а кнопка сворачивает плашку.</div></div>';
           }
 
           function ovStatus(){
@@ -381,20 +381,23 @@ jobs:
                 }
                 return;
               }
+              var totalInQ=q.length;
               var parsed=[];
+              var junkCount=0;
               q.forEach(function(x){
                 var p=parseOrder(x.text||"");
                 p._ts=Number(x.ts)||Date.now();
-                if(!p._junk)parsed.push(p);
+                if(p._junk)junkCount++;
+                else parsed.push(p);
               });
               if(!parsed.length){
                 if(manual){
-                  lastScreenStatus="Служебные/списочные экраны пропущены, новых заказов нет.";
+                  lastScreenStatus="Экранов в очереди: "+totalInQ+" (пропущено как служебные/списки: "+junkCount+").";
                   var sc=$("sc");if(sc)sc.textContent=lastScreenStatus;
                 }
                 return;
               }
-              batchAdd(groupP(parsed),!manual);
+              batchAdd(groupP(parsed),!manual,totalInQ,junkCount);
             }).catch(function(){});
           }
           document.addEventListener("visibilitychange",function(){
@@ -591,7 +594,7 @@ jobs:
             });
           }
 
-          function batchAdd(gs,q){
+          function batchAdd(gs,q,totalInQ,junkCount){
             var ad=0,upd=0,sk=0,pr=0;
             gs.forEach(function(raw){
               if(raw && raw._junk){sk++;return}
@@ -622,13 +625,14 @@ jobs:
                 if(mergeRich(S.o[existingIdx],n))upd++;
                 return;
               }
-              if(!(Number(n.sum)>=50))return;
+              if(!(Number(n.sum)>=50)){sk++;return}
               S.o.push(n);ad++;
             });
+            lastScreenStatus="С экрана ("+(totalInQ||gs.length)+"): добавлено "+ad+", дополнено "+upd+(pr?", в пути "+pr:"")+((sk+(junkCount||0))>0?", пропущено "+(sk+(junkCount||0)):"");
+            var sc=$("sc");if(sc)sc.textContent=lastScreenStatus;
             if(q&&!ad&&!upd)return;
             S.o.sort(function(a,b){return a.t-b.t});save();render();
-            lastScreenStatus="С экрана: добавлено "+ad+", дополнено "+upd+(pr?", в пути "+pr:"")+(sk?", пропущено "+sk:"");
-            var sc=$("sc");if(sc)sc.textContent=lastScreenStatus;
+            sc=$("sc");if(sc)sc.textContent=lastScreenStatus;
           }
 
           function render(){
@@ -664,7 +668,7 @@ jobs:
             return '<div class="c big"><div class="mu">Чистыми сегодня</div><div class="n '+(d.net>=0?"ok":"bad")+'">'+f(d.net)+'</div>'
             +'<div class="pb"><i style="width:'+pc+'%"></i></div><div class="mu">'+(left>0?'До цели '+f(g)+' осталось '+f(left):'Цель '+f(g)+' выполнена 🎉')+rateLine()+'</div></div>'
             +'<div class="c"><div id="tm" class="mu" style="margin-bottom:6px"></div><button class="b s" style="margin:0" onclick="shift()">'+(S.ss?'Закончить смену':'Начать смену')+'</button></div>'
-            +'<div class="c"><h2>Живой экран Яндекса</h2><div id="sc" class="mu">'+(TX?(lastScreenStatus||"Плашка считает только входящие заказы, игнорирует навигатор и предзаказы."):"Работает в APK через службу специальных возможностей.")+'</div>'
+            +'<div class="c"><h2>Живой экран Яндекса</h2><div id="sc" class="mu">'+(TX?(lastScreenStatus||"Плашка считает входящие заказы, сохраняет расчёт по принятому заказу и перетаскивается пальцем."):"Работает в APK через службу специальных возможностей.")+'</div>'
             +(TX?'<button class="b s" onclick="importDumps(true)">Забрать завершённые с экрана</button>':'')+'</div>'
             +'<div class="c"><h2>Ручной ввод / запасной вариант</h2><div class="g"><label>Сумма, ₽<input id="s" type="number" step="any" inputmode="decimal"></label><label>Км<input id="k" type="number" step="any" inputmode="decimal"></label><label>Минут<input id="m" type="number" step="any" inputmode="decimal"></label></div>'
             +'<div class="g2" style="margin-top:8px"><label>Комиссия, ₽ (если не взял парсер)<input id="cm" type="number" step="any" inputmode="decimal"></label><label>Автоплатежи, ₽<input id="dd" type="number" step="any" inputmode="decimal"></label></div><div id="mt" class="mu" style="margin-top:8px"></div>'
@@ -844,6 +848,7 @@ jobs:
               .replace(/[\u2212\u2013\u2014]/g,"-")
               .replace(/[\u00a0\u202f]/g," ")
               .replace(/\b(?:Оцените,\s*как\s*всё\s*прошло|Начисления\s+по\s+заказу|Вы\s+находитесь\s+здесь\??|Я\s+здесь|Уточнить|Помощь)\b[^\n]*/gi,"")
+              .replace(/^(?:\s*от\s+\d[\d\s]*\s*₽\s*)+$/gim,"")
               .replace(/\n{2,}/g,"\n")
               .trim();
           }
@@ -893,6 +898,13 @@ jobs:
             if(o.ded!=null)o.ded=Math.abs(o.ded);
             o.income=nm(t,new RegExp("Ваш\\s+доход"+NUM,"i"));
             o.total=nm(t,new RegExp("Итого"+NUM,"i"));
+            if(o.sum==null && o.income!=null){
+              o.sum=o.income;
+              o._isNetSum=true;
+            } else if(o.sum==null && o.total!=null){
+              o.sum=o.total;
+              o._isNetSum=true;
+            }
             o.km=nm(t,/Пробег[^\d\n]*?(\d+(?:[.,]\d+)?)/i);
             if(o.km==null && kind==="BREAKDOWN")o.km=nm(t,/(\d+(?:[.,]\d+)?)\s*км/i);
             var du=t.match(/Длительность(?:\s+поездки)?[^\d\n]*?(\d{1,3}):(\d{2})(?::(\d{2}))?/i);
@@ -1309,6 +1321,7 @@ jobs:
           import android.os.Handler;
           import android.os.Looper;
           import android.view.Gravity;
+          import android.view.MotionEvent;
           import android.view.View;
           import android.view.WindowManager;
           import android.view.accessibility.AccessibilityEvent;
@@ -1328,6 +1341,7 @@ jobs:
               private boolean pending = false;
               private boolean minimized = false;
               private WindowManager wm;
+              private WindowManager.LayoutParams ovLp;
               private LinearLayout ovContainer;
               private TextView ovLabel;
               private TextView ovBtn;
@@ -1336,6 +1350,11 @@ jobs:
               private String lastPk = "";
               private String lastAppliedText = "";
               private boolean lastAppliedMin = false;
+              private String activeAcceptedMsg = "";
+              private long activeAcceptedAt = 0;
+              private int ovX = 0;
+              private int ovY = -1;
+              private boolean posLoaded = false;
 
               private static class EstimateResult {
                   final int low;
@@ -1390,17 +1409,59 @@ jobs:
                   removeOv();
               }
 
+              private void ensurePosLoaded() {
+                  if (posLoaded) return;
+                  posLoaded = true;
+                  try {
+                      SharedPreferences sp = getSharedPreferences("taxi", MODE_PRIVATE);
+                      ovX = sp.getInt("ov_x", 0);
+                      int savedY = sp.getInt("ov_y", -1);
+                      ovY = savedY >= 0 ? savedY : dp(76);
+                      activeAcceptedMsg = sp.getString("accepted_msg", "");
+                      activeAcceptedAt = sp.getLong("accepted_at", 0);
+                  } catch (Throwable ignored) {
+                      ovY = dp(76);
+                  }
+              }
+
+              private void savePosition() {
+                  try {
+                      SharedPreferences sp = getSharedPreferences("taxi", MODE_PRIVATE);
+                      sp.edit().putInt("ov_x", ovX).putInt("ov_y", ovY).apply();
+                  } catch (Throwable ignored) {
+                  }
+              }
+
+              private void saveAcceptedMsg(String msg) {
+                  activeAcceptedMsg = msg == null ? "" : msg;
+                  activeAcceptedAt = activeAcceptedMsg.isEmpty() ? 0 : System.currentTimeMillis();
+                  try {
+                      SharedPreferences sp = getSharedPreferences("taxi", MODE_PRIVATE);
+                      sp.edit().putString("accepted_msg", activeAcceptedMsg).putLong("accepted_at", activeAcceptedAt).apply();
+                  } catch (Throwable ignored) {
+                  }
+              }
+
               private void ensureIdleOverlay() {
                   try {
+                      ensurePosLoaded();
                       SharedPreferences sp = getSharedPreferences("taxi", MODE_PRIVATE);
                       JSONObject c = new JSONObject(sp.getString("cfg", "{}"));
                       if (!c.optBoolean("on", true)) {
                           removeOv();
                           return;
                       }
-                      if (ovContainer == null) updateOv("");
+                      if (ovContainer == null) {
+                          String initial = isActiveRideKeepValid() ? activeAcceptedMsg : "";
+                          updateOv(initial);
+                      }
                   } catch (Throwable ignored) {
                   }
+              }
+
+              private boolean isActiveRideKeepValid() {
+                  if (activeAcceptedMsg == null || activeAcceptedMsg.isEmpty()) return false;
+                  return System.currentTimeMillis() - activeAcceptedAt < 3 * 60 * 60 * 1000L;
               }
 
               private void notePkg(String pk) {
@@ -1430,6 +1491,7 @@ jobs:
               }
 
               private void doScan() throws Exception {
+                  ensurePosLoaded();
                   AccessibilityNodeInfo root = getRootInActiveWindow();
                   if (root == null) return;
                   CharSequence rp = root.getPackageName();
@@ -1451,40 +1513,51 @@ jobs:
                   }
 
                   boolean isIncoming = Logic.isIncomingOrderScreen(text);
-                  if (!isIncoming) {
+                  if (isIncoming) {
+                      int surge = Logic.surge(text);
+                      String tariff = Logic.tariff(text);
+                      double km = Logic.tripKm(text);
+                      boolean minExplicit = Logic.hasExplicitTripMin(text);
+                      int mins = Logic.tripMin(text);
+                      if (mins <= 0 && km > 0) {
+                          mins = estimateMinutesFromKm(km, currentHour());
+                      }
+
+                      double baseFare = c.optDouble("baseFare", 120);
+                      double perKm = c.optDouble("perKm", 22);
+                      double perMin = c.optDouble("perMin", 8);
+
+                      EstimateResult est = computePriceEstimate(c.optJSONArray("orders"), tariff, km, mins, minExplicit, surge, baseFare, perKm, perMin);
+
+                      StringBuilder sb = new StringBuilder();
+                      if (est.range && est.high > est.low) {
+                          sb.append("~").append(est.low).append("–").append(est.high).append(" \u20bd");
+                      } else {
+                          sb.append("~").append(est.low).append(" \u20bd");
+                      }
+                      if (surge > 0) sb.append(" +").append(surge).append(" \u20bd");
+                      if (km > 0) sb.append(" · ").append(formatKm(km)).append(" км");
+                      if (mins > 0) sb.append(" · ").append(mins).append(" мин");
+                      if (!tariff.isEmpty()) sb.append(" · ").append(tariff);
+
+                      String msg = sb.toString();
+                      saveAcceptedMsg(msg);
+                      sp.edit().putString("last", msg).apply();
+                      updateOv(msg);
+                      return;
+                  }
+
+                  if (text.contains("Ваш доход") || text.contains("Детали заказа") || text.contains("Расчёт стоимости") || text.contains("Расчет стоимости")) {
+                      saveAcceptedMsg("");
                       updateOv("");
                       return;
                   }
 
-                  int surge = Logic.surge(text);
-                  String tariff = Logic.tariff(text);
-                  double km = Logic.tripKm(text);
-                  boolean minExplicit = Logic.hasExplicitTripMin(text);
-                  int mins = Logic.tripMin(text);
-                  if (mins <= 0 && km > 0) {
-                      mins = estimateMinutesFromKm(km, currentHour());
-                  }
-
-                  double baseFare = c.optDouble("baseFare", 120);
-                  double perKm = c.optDouble("perKm", 22);
-                  double perMin = c.optDouble("perMin", 8);
-
-                  EstimateResult est = computePriceEstimate(c.optJSONArray("orders"), tariff, km, mins, minExplicit, surge, baseFare, perKm, perMin);
-
-                  StringBuilder sb = new StringBuilder();
-                  if (est.range && est.high > est.low) {
-                      sb.append("~").append(est.low).append("–").append(est.high).append(" \u20bd");
+                  if (isActiveRideKeepValid()) {
+                      updateOv(activeAcceptedMsg);
                   } else {
-                      sb.append("~").append(est.low).append(" \u20bd");
+                      updateOv("");
                   }
-                  if (surge > 0) sb.append(" +").append(surge).append(" \u20bd");
-                  if (km > 0) sb.append(" · ").append(formatKm(km)).append(" км");
-                  if (mins > 0) sb.append(" · ").append(mins).append(" мин");
-                  if (!tariff.isEmpty()) sb.append(" · ").append(tariff);
-
-                  String msg = sb.toString();
-                  sp.edit().putString("last", msg).apply();
-                  updateOv(msg);
               }
 
               private int currentHour() {
@@ -1646,7 +1719,58 @@ jobs:
                   return (int) (v * getResources().getDisplayMetrics().density);
               }
 
+              private void attachDragListener(View target) {
+                  final int[] startRaw = new int[2];
+                  final int[] startWin = new int[2];
+                  final boolean[] moved = new boolean[1];
+                  target.setOnTouchListener(new View.OnTouchListener() {
+                      @Override
+                      public boolean onTouch(View v, MotionEvent ev) {
+                          if (wm == null || ovLp == null || ovContainer == null) return false;
+                          switch (ev.getActionMasked()) {
+                              case MotionEvent.ACTION_DOWN:
+                                  startRaw[0] = Math.round(ev.getRawX());
+                                  startRaw[1] = Math.round(ev.getRawY());
+                                  startWin[0] = ovLp.x;
+                                  startWin[1] = ovLp.y;
+                                  moved[0] = false;
+                                  return true;
+                              case MotionEvent.ACTION_MOVE:
+                                  int dx = Math.round(ev.getRawX()) - startRaw[0];
+                                  int dy = Math.round(ev.getRawY()) - startRaw[1];
+                                  if (Math.abs(dx) > dp(4) || Math.abs(dy) > dp(4)) {
+                                      moved[0] = true;
+                                  }
+                                  if (moved[0]) {
+                                      int maxX = Math.max(dp(140), getResources().getDisplayMetrics().widthPixels / 2 - dp(40));
+                                      int maxY = Math.max(dp(200), getResources().getDisplayMetrics().heightPixels - dp(120));
+                                      ovLp.x = Math.max(-maxX, Math.min(maxX, startWin[0] + dx));
+                                      ovLp.y = Math.max(dp(16), Math.min(maxY, startWin[1] + dy));
+                                      ovX = ovLp.x;
+                                      ovY = ovLp.y;
+                                      try {
+                                          wm.updateViewLayout(ovContainer, ovLp);
+                                      } catch (Exception ignored) {
+                                      }
+                                  }
+                                  return true;
+                              case MotionEvent.ACTION_UP:
+                                  if (moved[0]) {
+                                      savePosition();
+                                  } else {
+                                      minimized = !minimized;
+                                      lastAppliedMin = !minimized;
+                                      applyOvStyle(lastAppliedText);
+                                  }
+                                  return true;
+                          }
+                          return false;
+                      }
+                  });
+              }
+
               private void ensureOvViews() {
+                  ensurePosLoaded();
                   if (wm == null) wm = (WindowManager) getSystemService(WINDOW_SERVICE);
                   if (ovContainer != null) return;
 
@@ -1668,27 +1792,24 @@ jobs:
                   ovBtn.setMinWidth(dp(26));
                   ovBtn.setMinHeight(dp(24));
                   ovBtn.setPadding(dp(6), 0, dp(6), 0);
-                  ovBtn.setOnClickListener(new View.OnClickListener() {
-                      @Override
-                      public void onClick(View v) {
-                          minimized = !minimized;
-                          lastAppliedMin = !minimized;
-                          applyOvStyle(lastAppliedText);
-                      }
-                  });
+
+                  attachDragListener(ovContainer);
+                  attachDragListener(ovLabel);
+                  attachDragListener(ovBtn);
 
                   ovContainer.addView(ovLabel);
                   ovContainer.addView(ovBtn);
 
-                  WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                  ovLp = new WindowManager.LayoutParams(
                           WindowManager.LayoutParams.WRAP_CONTENT,
                           WindowManager.LayoutParams.WRAP_CONTENT,
                           WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                           WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                           PixelFormat.TRANSLUCENT);
-                  lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-                  lp.y = dp(76);
-                  wm.addView(ovContainer, lp);
+                  ovLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                  ovLp.x = ovX;
+                  ovLp.y = ovY >= 0 ? ovY : dp(76);
+                  wm.addView(ovContainer, ovLp);
               }
 
               private void applyOvStyle(String text) {
@@ -1740,6 +1861,7 @@ jobs:
                       ovContainer = null;
                       ovLabel = null;
                       ovBtn = null;
+                      ovLp = null;
                   }
               }
 
