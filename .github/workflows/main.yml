@@ -216,7 +216,7 @@ jobs:
             S.o.forEach(function(o){
               if(o.pre)return;
               var sum=Number(o.sum)||0;
-              if(!(sum>0))return;
+              if(!(sum>=50))return;
               var km=Number(o.km)||0;
               var mins=Number(o.min)||0;
               items.push({
@@ -478,6 +478,7 @@ jobs:
             var gs=[];
             ps.forEach(function(raw){
               var p=Object.assign({},raw);
+              if(p._junk)return;
               var inc=p.income!=null?p.income:p.total;
               if(inc==null && p.sum==null && !p.id && !p.km && !p.min && !p.com && !p.ded && !p.from && !p.to){
                 if(p.pre)gs.push(p);
@@ -515,6 +516,7 @@ jobs:
           }
 
           function finalizeParsed(o){
+            if(o._junk)return o;
             var inc=o.income!=null?o.income:o.total;
             if(o.sum==null && inc!=null){
               o.sum=inc;
@@ -529,11 +531,21 @@ jobs:
           function shortPlace(a){
             var s=String(a||"").trim();
             if(!s)return"";
+            s=s.replace(/^(?:заверш[её]н(?:о|а|ы)?|ваш\s+доход|баллы\s+лояльности)\b[\s:—\-]*/i,"");
             s=s.replace(/\b(?:внутригородской\s+округ|городской\s+округ|микрорайон|мкр\.?|район|р-н|округ|подъезд\s*\d+)\b[^,]*/gi,"");
             var parts=s.split(",").map(function(p){return p.trim()}).filter(Boolean);
             if(!parts.length)return"";
             if(parts.length>=2 && /^краснодар$/i.test(parts[0]))return parts[1];
             return parts[0];
+          }
+
+          function hasNearbyRealOrder(n){
+            var nRef=Number(n.t)||Number(n._ts)||Date.now();
+            return S.o.some(function(x){
+              if(!x || !(Number(x.sum)>=50))return false;
+              var xRef=Number(x.t)||Number(x._ts)||0;
+              return Math.abs(xRef-nRef)<=15*60000;
+            });
           }
 
           function findMatchingOrderIdx(n){
@@ -558,7 +570,9 @@ jobs:
           function batchAdd(gs,q){
             var ad=0,upd=0,sk=0,pr=0;
             gs.forEach(function(raw){
+              if(raw && raw._junk){sk++;return}
               var o=finalizeParsed(Object.assign({},raw));
+              if(o._junk){sk++;return}
               var inc=o.income!=null?o.income:o.total;
               if(o.sum==null && !(o.km>0 || o.min>0 || o.id)){sk++;return}
               if(o.pre&&inc==null){pr++;return}
@@ -584,6 +598,10 @@ jobs:
                 return;
               }
               if(!(n.sum>0))return;
+              if(n.sum<50 && !(n.km>0) && !(n.min>0) && !n.id && hasNearbyRealOrder(n)){
+                sk++;
+                return;
+              }
               S.o.push(n);ad++;
             });
             if(q&&!ad&&!upd)return;
@@ -803,14 +821,15 @@ jobs:
           function cleanNoiseText(t){
             return String(t||"")
               .replace(/[\u2212\u2013\u2014]/g,"-")
-              .replace(/\b(?:Оцените,\s*как\s*всё\s*прошло|Баллы\s+лояльности|Начисления\s+по\s+заказу|Вы\s+находитесь\s+здесь\??|Я\s+здесь|Уточнить|Помощь)\b[^\n]*/gi,"")
+              .replace(/\b(?:Оцените,\s*как\s*всё\s*прошло|Начисления\s+по\s+заказу|Вы\s+находитесь\s+здесь\??|Я\s+здесь|Уточнить|Помощь)\b[^\n]*/gi,"")
               .replace(/\n{2,}/g,"\n")
               .trim();
           }
 
           function cleanFieldAddr(s){
             return cleanNoiseText(s)
-              .replace(/\b(?:Оплата\s+от\s+пассажира|Комиссия\s+и\s+услуги\s+сервиса|Автоплатежи|Итого|Ваш\s+доход|Детали\s+заказа|Номер\s+заказа|Длительность\s+поездки|Пробег)\b[\s\S]*$/i,"")
+              .replace(/\b(?:Оплата\s+от\s+пассажира|Комиссия\s+и\s+услуги\s+сервиса|Автоплатежи|Итого|Ваш\s+доход|Баллы\s+лояльности|Детали\s+заказа|Номер\s+заказа|Длительность\s+поездки|Пробег)\b[\s\S]*$/i,"")
+              .replace(/^(?:заверш[её]н(?:о|а|ы)?)\b[\s:—\-]*/i,"")
               .replace(/\s*\n+\s*/g,", ")
               .replace(/\s+/g," ")
               .slice(0,100)
@@ -820,6 +839,10 @@ jobs:
           function parseOrder(raw){
             var t=cleanNoiseText(raw);
             var o={};
+            var hasLoyalty=/баллы\s+лояльности/i.test(t);
+            var hasPassengerPay=/оплата\s+от\s+пассажира/i.test(t);
+            var hasTripMetrics=/пробег|длительность\s+поездки|\d+(?:[.,]\d+)?\s*км|\d+\s*мин/i.test(t);
+
             o.sum=nm(t,new RegExp("Оплата\\s+от\\s+пассажир[а-я]*"+NUM,"i"));
             o.com=nm(t,new RegExp("Комисси[а-я]*\\s*(?:и\\s+услуги\\s+сервиса)?[^\\d\\n-]*?(-?\\d[\\d \\u00a0\\u202f]*(?:[.,]\\d{1,2})?)","i"));
             if(o.com!=null)o.com=Math.abs(o.com);
@@ -852,8 +875,8 @@ jobs:
             else if(/Безналичн|Оплата\s+карто/i.test(t))o.pay="Безналичные";
             else if(/Наличн/i.test(t))o.pay="Наличные";
 
-            var a=t.match(/(?:^|[\s])Откуда[ \t]*\n+([\s\S]*?)(?=\n\s*Куда\b|\n\s*Завершен|\n\s*Ваш\s+доход|\n\s*Расч[её]т\s+стоимости|\n\s*Детали\s+заказа|$)/i);
-            var b=t.match(/(?:^|[\s])Куда[ \t]*\n+([\s\S]*?)(?=\n\s*Завершен|\n\s*Ваш\s+доход|\n\s*Расч[её]т\s+стоимости|\n\s*Детали\s+заказа|$)/i);
+            var a=t.match(/(?:^|[\s])Откуда[ \t]*\n+([\s\S]*?)(?=\n\s*Куда\b|\n\s*Завершен|\n\s*Завершён|\n\s*Ваш\s+доход|\n\s*Расч[её]т\s+стоимости|\n\s*Детали\s+заказа|$)/i);
+            var b=t.match(/(?:^|[\s])Куда[ \t]*\n+([\s\S]*?)(?=\n\s*Завершен|\n\s*Завершён|\n\s*Ваш\s+доход|\n\s*Расч[её]т\s+стоимости|\n\s*Детали\s+заказа|$)/i);
             if(a)o.from=cleanFieldAddr(a[1]);
             if(b)o.to=cleanFieldAddr(b[1]);
 
@@ -861,6 +884,10 @@ jobs:
             o.pre=/Завершить/.test(t)&&sp!=null&&o.income==null&&o.total==null&&o.sum==null;
             if(o.pre){
               o.sum=sp;
+            }
+
+            if(hasLoyalty && !hasPassengerPay && !hasTripMetrics && !o.id){
+              o._junk=true;
             }
             return o;
           }
