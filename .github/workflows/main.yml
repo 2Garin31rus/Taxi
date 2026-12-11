@@ -27,7 +27,7 @@ jobs:
           set -e
           mkdir -p app/www app/native
 
-          printf '%s\n' '{"name":"taxi-income","version":"1.4.4","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
+          printf '%s\n' '{"name":"taxi-income","version":"1.4.5","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
           printf '%s\n' '{"appId":"app.taxi.income","appName":"Такси доход","webDir":"www"}' > app/capacitor.config.json
 
           cat <<'HTML_EOF' > app/www/index.html
@@ -101,7 +101,7 @@ jobs:
             var t=Math.max(0,sum-c)*(Number(s.tax)||0)/100;
             var fu=km*(Number(s.cons)||0)/100*(Number(s.fuel)||0);
             var w=km*(Number(s.wear)||0);
-            return {c:c,t:t,fu:fu,w:w,d:ded,net:sum-c-t-fu-w-ded};
+            return {c:c,t:t,fu:fu,w:w,d:ded,net:sum-c-t-fu-w};
           }
 
           function stats(list){
@@ -498,9 +498,9 @@ jobs:
 
           function finalizeParsed(o){
             var inc=o.income!=null?o.income:o.total;
-            if(o.sum==null && inc!=null && o.com!=null)o.sum=Math.round((inc+o.com+(o.ded||0))*100)/100;
+            if(o.sum==null && inc!=null && o.com!=null)o.sum=Math.round((inc+o.com)*100)/100;
             if(o.sum==null && inc!=null){o.sum=inc;if(o.com==null)o.com=0}
-            if(o.sum!=null && o.com==null && inc!=null)o.com=Math.max(0,Math.round((o.sum-inc-(o.ded||0))*100)/100);
+            if(o.sum!=null && o.com==null && inc!=null)o.com=Math.max(0,Math.round((o.sum-inc)*100)/100);
             if(!o.t)o.t=Number(o._ts)||Date.now();
             return o;
           }
@@ -604,7 +604,7 @@ jobs:
             +'<div class="g2" style="margin-top:8px"><label>Комиссия, ₽ (пусто = по %)<input id="cm" type="number" step="any" inputmode="decimal"></label><label>Автоплатежи, ₽<input id="dd" type="number" step="any" inputmode="decimal"></label></div><div id="mt" class="mu" style="margin-top:8px"></div>'
             +'<button class="b" onclick="add()">Добавить заказ</button>'
             +'<label class="b s" style="color:var(--tx);font-size:15px">📷 Запасной вариант: из скриншотов<input type="file" accept="image/*" multiple onchange="ocr(this.files)"></label><div id="oc" class="mu" style="margin-top:8px"></div></div>'
-            +'<div class="c"><h2>Расходы сегодня</h2>'+row("Выручка",fExact(d.sum))+row("Комиссия","−"+fExact(d.c))+row("Налог","−"+fExact(d.t))+row("Бензин","−"+fExact(d.fu))+row("Износ и ТО","−"+fExact(d.w))+(d.d?row("Автоплатежи","−"+fExact(d.d)):"")+row("Аренда авто","−"+fExact(d.r))+'</div>';
+            +'<div class="c"><h2>Расходы сегодня</h2>'+row("Выручка",fExact(d.sum))+row("Комиссия","−"+fExact(d.c))+row("Налог","−"+fExact(d.t))+row("Бензин","−"+fExact(d.fu))+row("Износ и ТО","−"+fExact(d.w))+(d.d?row("Автоплатежи (справочно)",fExact(d.d)):"")+row("Аренда авто","−"+fExact(d.r))+'</div>';
           }
 
           function shift(){if(S.ss){S.ss=null}else{S.ss=Date.now()}save();render()}
@@ -902,10 +902,10 @@ jobs:
           function done(o){
             tab=0;render();var e=$("oc");
             var inc=o.income!=null?o.income:o.total;
-            if(o.sum==null&&inc!=null&&o.com!=null)o.sum=Math.round((inc+o.com+(o.ded||0))*100)/100;
+            if(o.sum==null&&inc!=null&&o.com!=null)o.sum=Math.round((inc+o.com)*100)/100;
             if(o.sum==null&&inc!=null){o.sum=inc;if(o.com==null)o.com=0}
             if(o.sum==null){if(e)e.textContent="Сумму найти не удалось. Загрузите экран завершённого заказа с блоком «Расчёт стоимости»";return}
-            if(o.com==null&&inc!=null)o.com=Math.max(0,Math.round((o.sum-inc-(o.ded||0))*100)/100);
+            if(o.com==null&&inc!=null)o.com=Math.max(0,Math.round((o.sum-inc)*100)/100);
             $("s").value=o.sum;$("k").value=o.km||"";$("m").value=o.min||"";$("cm").value=o.com!=null?o.com:"";$("dd").value=o.ded||"";
             var pre=!!o.pre&&inc==null;
             meta={t:o.t,id:o.id,pre:pre,tariff:o.tariff,pay:o.pay,source:o.source,from:o.from,to:o.to};showMeta();
