@@ -23,11 +23,17 @@ jobs:
           java-version: 21
 
       - name: Create project files
+        env:
+          REPO_SLUG: ${{ github.repository }}
+          BUILD_RUN: ${{ github.run_number }}
+          IS_PRIVATE: ${{ github.event.repository.private }}
+          UPDATE_TOKEN: ${{ secrets.UPDATE_GITHUB_TOKEN }}
+          UPDATE_MANIFEST_URL: ${{ secrets.UPDATE_MANIFEST_URL }}
         run: |
           set -e
           mkdir -p app/www app/native
 
-          printf '%s\n' '{"name":"taxi-income","version":"1.5.2","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
+          printf '%s\n' '{"name":"taxi-income","version":"1.5.4","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
           printf '%s\n' '{"appId":"app.taxi.income","appName":"Такси доход","webDir":"www"}' > app/capacitor.config.json
 
           cat <<'HTML_EOF' > app/www/index.html
@@ -72,17 +78,92 @@ jobs:
           <div id="v"></div>
           <nav id="nav"></nav>
           <script>
-          var K="taxi2",S=null,tab=0,pend=-1,meta=null,lastScreenStatus="";
+          var K="taxi2",S=null,tab=0,pend=-1,meta=null,lastScreenStatus="",updStatus="",lastAutoCheck=0;
+          var REPO_SLUG="__REPO_SLUG__";
+          var CUR_BUILD=Number("__BUILD_RUN__")||0;
+          var IS_PRIVATE="__IS_PRIVATE__"==="true";
+          var UPDATE_TOKEN="__UPDATE_TOKEN__";
+          var UPDATE_MANIFEST_URL="__UPDATE_MANIFEST_URL__";
+
           try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
           S=S||{};
           S.set=Object.assign({com:10,tax:4,cons:8,fuel:60,rent:0,wear:3,goal:5000,norm:700,low:550,maxidle:120,overlay:true,baseFare:120,perKm:22,perMin:8},S.set||{});
           S.o=Array.isArray(S.o)?S.o:[];
           S.ss=S.ss||null;
 
+          var TX=null;
+          function resolveTaxiPlugin(){
+            try{
+              var cp=window.Capacitor;
+              if(!cp)return null;
+              if(cp.Plugins&&cp.Plugins.Taxi)return cp.Plugins.Taxi;
+              if(typeof cp.registerPlugin==="function")return cp.registerPlugin("Taxi");
+            }catch(e){}
+            return null;
+          }
+          TX=resolveTaxiPlugin();
+
+          function persistNativeDb(){
+            if(!TX)TX=resolveTaxiPlugin();
+            if(!TX || typeof TX.saveDb!=="function")return;
+            try{
+              var payload=JSON.stringify({v:1,savedAt:Date.now(),set:S.set,o:S.o,ss:S.ss||null});
+              TX.saveDb({json:payload});
+            }catch(e){}
+          }
+
           function save(){
             try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}
+            persistNativeDb();
             pushCfg();
           }
+
+          function mergeOrdersFromList(list){
+            if(!Array.isArray(list)||!list.length)return false;
+            var added=0;
+            list.forEach(function(x){
+              if(!x||!(Number(x.sum)>0)||!x.t)return;
+              var exists=S.o.some(function(cur){
+                return (x.id&&cur.id&&String(x.id)===String(x.id))
+                  || (Math.abs(Number(cur.t)-Number(x.t))<60000 && Math.abs(Number(cur.sum)-Number(x.sum))<0.5);
+              });
+              if(!exists){S.o.push(x);added++;}
+            });
+            if(added>0){
+              S.o.sort(function(a,b){return a.t-b.t});
+              return true;
+            }
+            return false;
+          }
+
+          function hydrateFromNativeDb(){
+            if(!TX)TX=resolveTaxiPlugin();
+            if(!TX || typeof TX.loadDb!=="function")return Promise.resolve();
+            return TX.loadDb().then(function(r){
+              if(!r||!r.json)return;
+              try{
+                var d=JSON.parse(r.json);
+                if(!d||typeof d!=="object")return;
+                var changed=false;
+                if((!S.o||!S.o.length) && d.set && typeof d.set==="object"){
+                  S.set=Object.assign({},S.set,d.set);
+                  changed=true;
+                }
+                if(!S.ss && d.ss){S.ss=d.ss;changed=true;}
+                if(Array.isArray(d.o) && d.o.length){
+                  if(mergeOrdersFromList(d.o))changed=true;
+                }
+                if(changed){
+                  try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}
+                  pushCfg();
+                  render();
+                } else {
+                  persistNativeDb();
+                }
+              }catch(e){}
+            }).catch(function(){});
+          }
+
           function $(i){return document.getElementById(i)}
           function f(n){return Math.round(Number(n)||0).toLocaleString("ru-RU")+" ₽"}
           function fExact(n){
@@ -148,18 +229,6 @@ jobs:
             return items.slice(-250);
           }
 
-          var TX=null;
-          function resolveTaxiPlugin(){
-            try{
-              var cp=window.Capacitor;
-              if(!cp)return null;
-              if(cp.Plugins&&cp.Plugins.Taxi)return cp.Plugins.Taxi;
-              if(typeof cp.registerPlugin==="function")return cp.registerPlugin("Taxi");
-            }catch(e){}
-            return null;
-          }
-          TX=resolveTaxiPlugin();
-
           function cfgJson(){
             var s=S.set;
             return JSON.stringify({
@@ -174,6 +243,86 @@ jobs:
           function pushCfg(){
             if(!TX)TX=resolveTaxiPlugin();
             if(TX)try{TX.saveConfig({json:cfgJson()})}catch(e){}
+          }
+
+          function setUpdMsg(msg){
+            updStatus=msg;
+            var el=$("updSt");
+            if(el)el.textContent=msg;
+          }
+
+          async function checkAndUpdate(silent){
+            var now=Date.now();
+            if(silent && (now-lastAutoCheck)<15*60*1000)return;
+            if(silent)lastAutoCheck=now;
+
+            if(UPDATE_MANIFEST_URL && UPDATE_MANIFEST_URL.indexOf("__")!==0){
+              if(!silent)setUpdMsg("Проверяю манифест обновлений…");
+              try{
+                var mr=await fetch(UPDATE_MANIFEST_URL,{cache:"no-store"});
+                if(!mr.ok)throw new Error("HTTP "+mr.status);
+                var mj=await mr.json();
+                var rBuild=Number(mj.build||mj.versionCode||0)||0;
+                var apkUrl=String(mj.url||mj.apkUrl||"");
+                if(!apkUrl)throw new Error("в манифесте нет url");
+                if(CUR_BUILD>0 && rBuild>0 && rBuild<=CUR_BUILD){
+                  if(!silent)setUpdMsg("Установлена актуальная сборка (build "+CUR_BUILD+").");
+                  return;
+                }
+                if(!TX)TX=resolveTaxiPlugin();
+                if(!TX || typeof TX.downloadAndInstall!=="function")return;
+                setUpdMsg("Скачиваю обновление (build "+(rBuild||"new")+")…");
+                var r=await TX.downloadAndInstall({url:apkUrl,fileName:"taxi.apk",token:UPDATE_TOKEN||""});
+                setUpdMsg("Запущен установщик ("+(r&&r.bytes?Math.round(r.bytes/1024)+" КБ":"готово")+")");
+                return;
+              }catch(err){
+                if(!silent)setUpdMsg("Ошибка обновления: "+(err&&err.message||err));
+                return;
+              }
+            }
+
+            if(!REPO_SLUG || REPO_SLUG.indexOf("__")===0){
+              if(!silent)setUpdMsg("Репозиторий не задан в сборке.");
+              return;
+            }
+            if(IS_PRIVATE && (!UPDATE_TOKEN || UPDATE_TOKEN.indexOf("__")===0)){
+              if(!silent)setUpdMsg("Репозиторий приватный: задайте UPDATE_MANIFEST_URL или UPDATE_TOKEN в секретах GitHub.");
+              return;
+            }
+
+            if(!silent)setUpdMsg("Проверяю релиз latest…");
+            try{
+              var headers={"Accept":"application/vnd.github+json"};
+              if(UPDATE_TOKEN && UPDATE_TOKEN.indexOf("__")!==0){
+                headers["Authorization"]="Bearer "+UPDATE_TOKEN;
+              }
+              var resp=await fetch("https://api.github.com/repos/"+REPO_SLUG+"/releases/latest",{headers:headers,cache:"no-store"});
+              if(!resp.ok)throw new Error("HTTP "+resp.status);
+              var rel=await resp.json();
+              var assets=Array.isArray(rel.assets)?rel.assets:[];
+              var apkAsset=assets.find(function(a){return a && a.name && /\.apk$/i.test(a.name)}) || assets[0];
+              var dlUrl=(apkAsset && (apkAsset.url || apkAsset.browser_download_url)) || ("https://github.com/"+REPO_SLUG+"/releases/latest/download/taxi.apk");
+              var title=String(rel.name||rel.tag_name||"");
+              var mBuild=title.match(/(\d+)/);
+              var remoteBuild=mBuild?Number(mBuild[1]):0;
+              if(CUR_BUILD>0 && remoteBuild>0 && remoteBuild<=CUR_BUILD){
+                if(!silent)setUpdMsg("Установлена актуальная сборка (build "+CUR_BUILD+").");
+                return;
+              }
+              if(!TX)TX=resolveTaxiPlugin();
+              if(!TX || typeof TX.downloadAndInstall!=="function")return;
+              setUpdMsg("Скачиваю taxi.apk" + (remoteBuild ? " (build "+remoteBuild+")" : "") + "…");
+              var r2=await TX.downloadAndInstall({url:dlUrl,fileName:"taxi.apk",token:UPDATE_TOKEN||""});
+              setUpdMsg("Запущен установщик ("+(r2&&r2.bytes?Math.round(r2.bytes/1024)+" КБ":"готово")+")");
+            }catch(err){
+              if(!silent)setUpdMsg("Ошибка обновления: "+(err&&err.message||err));
+            }
+          }
+
+          function updCard(){
+            return '<div class="c"><h2>Обновление приложения</h2>'
+            +'<div id="updSt" class="mu">'+(updStatus||(CUR_BUILD?"Текущая сборка: build "+CUR_BUILD:"Автопроверка при входе"))+'</div>'
+            +'<button class="b s" onclick="checkAndUpdate(false)">Проверить и обновить сейчас</button></div>';
           }
 
           function ovCard(){
@@ -231,7 +380,13 @@ jobs:
               batchAdd(groupP(parsed),!manual);
             }).catch(function(){});
           }
-          document.addEventListener("visibilitychange",function(){if(!document.hidden)importDumps(false)});
+          document.addEventListener("visibilitychange",function(){
+            if(!document.hidden){
+              hydrateFromNativeDb();
+              importDumps(false);
+              setTimeout(function(){checkAndUpdate(true)},1500);
+            }
+          });
           setInterval(function(){if(!document.hidden){if(!TX)TX=resolveTaxiPlugin();if(TX)importDumps(false)}},3000);
 
           var MM=new Map();
@@ -585,8 +740,8 @@ jobs:
                 var d=JSON.parse(String(r.result));
                 if(!d||typeof d!=="object")throw new Error("некорректный JSON");
                 if(d.set&&typeof d.set==="object")S.set=Object.assign({},S.set,d.set);
+                var added=0;
                 if(Array.isArray(d.o)){
-                  var added=0;
                   d.o.forEach(function(x){
                     if(!x||!(Number(x.sum)>0)||!x.t)return;
                     if(!S.o.some(function(cur){return (x.id&&cur.id===x.id)||(Math.abs(cur.t-x.t)<60000&&Math.abs(Number(cur.sum)-Number(x.sum))<0.5)})){
@@ -596,7 +751,7 @@ jobs:
                   S.o.sort(function(a,b){return a.t-b.t});
                 }
                 save();render();
-                var im=$("im");if(im)im.textContent="Бэкап импортирован (новых заказов: "+(added||0)+")";
+                var im=$("im");if(im)im.textContent="Бэкап импортирован (новых заказов: "+added+")";
               }catch(err){
                 var im=$("im");if(im)im.textContent="Ошибка импорта JSON: "+(err&&err.message||err);
               }
@@ -630,7 +785,7 @@ jobs:
           function vSet(){
             var F=[["com","Комиссия сервиса и парка, % (если не захвачена)"],["tax","Налог, % (с дохода после комиссии)"],["cons","Расход, л на 100 км"],["fuel","Цена бензина, ₽/л"],["rent","Аренда авто, ₽ за день"],["wear","Износ и ТО, ₽ за км"],["goal","Цель на день, ₽ чистыми"],["norm","Норма, ₽ чистыми в час"],["low","Нижняя граница «среднего», ₽/час"],["maxidle","Простой дольше, мин, считать перерывом"],["baseFare","База цены заказа, ₽"],["perKm","Цена за км, ₽"],["perMin","Цена за мин, ₽"]];
             return '<div class="c"><h2>Настройки и оценка цены</h2><div class="g2">'+F.map(function(x){return '<label>'+x[1]+'<input type="number" step="any" inputmode="decimal" value="'+S.set[x[0]]+'" oninput="st(\''+x[0]+'\',this.value)"></label>'}).join("")+'</div></div>'
-            +ovCard()+'<button class="b s" onclick="if(confirm(\'Удалить все заказы?\')){S.o=[];save();render()}">Удалить все заказы</button>';
+            +ovCard()+updCard()+'<button class="b s" onclick="if(confirm(\'Удалить все заказы?\')){S.o=[];save();render()}">Удалить все заказы</button>';
           }
           function st(k,v){var x=parseFloat(String(v).replace(",","."));S.set[k]=isFinite(x)?x:0;save()}
 
@@ -767,11 +922,24 @@ jobs:
             if(e)e.textContent="Данные собраны — нажмите «Добавить заказ»";
           }
 
-          render();importDumps(false);
+          render();
+          hydrateFromNativeDb().then(function(){
+            importDumps(false);
+            setTimeout(function(){checkAndUpdate(true)},1500);
+          });
           </script>
           </body>
           </html>
           HTML_EOF
+
+          python3 - <<'PY_EOF'
+          import os
+          p = "www/index.html"
+          s = open(p, encoding="utf-8").read()
+          for k in ("REPO_SLUG", "BUILD_RUN", "IS_PRIVATE", "UPDATE_TOKEN", "UPDATE_MANIFEST_URL"):
+              s = s.replace("__" + k + "__", os.environ.get(k, "").replace("\\", "\\\\").replace('"', '\\"'))
+          open(p, "w", encoding="utf-8").write(s)
+          PY_EOF
 
           cat <<'PY_EOF' > app/setup.py
           import os, re, shutil
@@ -807,6 +975,9 @@ jobs:
               shutil.copy("native/" + f, j + f)
           os.makedirs(r + "xml", exist_ok=True)
           shutil.copy("native/taxi_service.xml", r + "xml/taxi_service.xml")
+          open(r + "xml/provider_paths.xml", "w", encoding="utf-8").write(
+              '<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <cache-path name="updates" path="updates/" />\n</paths>\n'
+          )
 
           sf = r + "values/strings.xml"
           st = open(sf, encoding="utf-8").read()
@@ -816,6 +987,8 @@ jobs:
 
           mf = a + "src/main/AndroidManifest.xml"
           mt = open(mf, encoding="utf-8").read()
+          if "REQUEST_INSTALL_PACKAGES" not in mt:
+              mt = mt.replace("<application", '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application')
           if "TaxiService" not in mt:
               svc = '''        <service android:name=".TaxiService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
                       <intent-filter>
@@ -825,7 +998,19 @@ jobs:
                   </service>
           '''
               mt = mt.replace("</application>", svc + "    </application>")
-              open(mf, "w", encoding="utf-8").write(mt)
+          if "androidx.core.content.FileProvider" not in mt:
+              prov = '''        <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="${applicationId}.fileprovider"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data
+                          android:name="android.support.FILE_PROVIDER_PATHS"
+                          android:resource="@xml/provider_paths" />
+                  </provider>
+          '''
+              mt = mt.replace("</application>", prov + "    </application>")
+          open(mf, "w", encoding="utf-8").write(mt)
           PY_EOF
 
           cat <<'JAVA_EOF' > app/native/MainActivity.java
@@ -849,17 +1034,71 @@ jobs:
           import android.content.Context;
           import android.content.Intent;
           import android.content.SharedPreferences;
+          import android.net.Uri;
+          import android.os.Build;
           import android.provider.Settings;
+          import androidx.core.content.FileProvider;
           import com.getcapacitor.JSObject;
           import com.getcapacitor.Plugin;
           import com.getcapacitor.PluginCall;
           import com.getcapacitor.PluginMethod;
           import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.BufferedReader;
+          import java.io.File;
+          import java.io.FileInputStream;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.io.InputStreamReader;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import java.nio.charset.StandardCharsets;
 
           @CapacitorPlugin(name = "Taxi")
           public class TaxiPlugin extends Plugin {
               private SharedPreferences sp() {
                   return getContext().getSharedPreferences("taxi", Context.MODE_PRIVATE);
+              }
+
+              private File dbFile() {
+                  return new File(getContext().getFilesDir(), "taxi_db.json");
+              }
+
+              @PluginMethod
+              public void saveDb(PluginCall call) {
+                  String json = call.getString("json");
+                  if (json == null) {
+                      call.reject("json is null");
+                      return;
+                  }
+                  try (FileOutputStream out = new FileOutputStream(dbFile())) {
+                      out.write(json.getBytes(StandardCharsets.UTF_8));
+                      out.flush();
+                      call.resolve();
+                  } catch (Exception ex) {
+                      call.reject("saveDb failed: " + ex.getMessage());
+                  }
+              }
+
+              @PluginMethod
+              public void loadDb(PluginCall call) {
+                  JSObject r = new JSObject();
+                  File f = dbFile();
+                  if (!f.exists()) {
+                      r.put("json", "");
+                      call.resolve(r);
+                      return;
+                  }
+                  try (FileInputStream in = new FileInputStream(f);
+                       BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                      StringBuilder sb = new StringBuilder();
+                      String line;
+                      while ((line = br.readLine()) != null) sb.append(line);
+                      r.put("json", sb.toString());
+                      call.resolve(r);
+                  } catch (Exception ex) {
+                      r.put("json", "");
+                      call.resolve(r);
+                  }
               }
 
               @PluginMethod
@@ -896,6 +1135,89 @@ jobs:
                   JSObject r = new JSObject();
                   r.put("json", q);
                   call.resolve(r);
+              }
+
+              @PluginMethod
+              public void downloadAndInstall(PluginCall call) {
+                  String urlStr = call.getString("url");
+                  String fileName = call.getString("fileName", "taxi.apk");
+                  final String token = call.getString("token", "");
+                  if (urlStr == null || urlStr.trim().isEmpty()) {
+                      call.reject("URL is empty");
+                      return;
+                  }
+                  if (!fileName.endsWith(".apk")) fileName = fileName + ".apk";
+                  final String finalUrl = urlStr.trim();
+                  final String finalName = fileName;
+
+                  new Thread(new Runnable() {
+                      @Override
+                      public void run() {
+                          HttpURLConnection conn = null;
+                          try {
+                              File dir = new File(getContext().getCacheDir(), "updates");
+                              if (!dir.exists() && !dir.mkdirs()) {
+                                  call.reject("Cannot create updates dir");
+                                  return;
+                              }
+                              File outFile = new File(dir, finalName);
+                              URL url = new URL(finalUrl);
+                              conn = (HttpURLConnection) url.openConnection();
+                              conn.setInstanceFollowRedirects(true);
+                              conn.setConnectTimeout(15000);
+                              conn.setReadTimeout(30000);
+                              conn.setRequestProperty("User-Agent", "TaxiIncomeUpdater");
+                              if (token != null && !token.isEmpty()) {
+                                  conn.setRequestProperty("Authorization", "Bearer " + token);
+                                  if (finalUrl.contains("api.github.com")) {
+                                      conn.setRequestProperty("Accept", "application/octet-stream");
+                                  }
+                              }
+                              conn.connect();
+                              int code = conn.getResponseCode();
+                              if (code < 200 || code >= 300) {
+                                  call.reject("Download HTTP " + code);
+                                  return;
+                              }
+                              long totalBytes = 0;
+                              try (InputStream in = conn.getInputStream();
+                                   FileOutputStream out = new FileOutputStream(outFile)) {
+                                  byte[] buf = new byte[16384];
+                                  int len;
+                                  while ((len = in.read(buf)) != -1) {
+                                      out.write(buf, 0, len);
+                                      totalBytes += len;
+                                  }
+                                  out.flush();
+                              }
+                              if (totalBytes < 100000) {
+                                  call.reject("Downloaded file is too small");
+                                  return;
+                              }
+                              Context ctx = getContext();
+                              Uri apkUri;
+                              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                                  apkUri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", outFile);
+                              } else {
+                                  apkUri = Uri.fromFile(outFile);
+                              }
+                              Intent intent = new Intent(Intent.ACTION_VIEW);
+                              intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                              intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                              intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                              ctx.startActivity(intent);
+
+                              JSObject res = new JSObject();
+                              res.put("ok", true);
+                              res.put("bytes", totalBytes);
+                              call.resolve(res);
+                          } catch (Exception ex) {
+                              call.reject("Update failed: " + ex.getMessage());
+                          } finally {
+                              if (conn != null) conn.disconnect();
+                          }
+                      }
+                  }).start();
               }
           }
           JAVA_EOF
@@ -1369,7 +1691,6 @@ jobs:
                   return m.find() ? m.group(1) : "";
               }
 
-              // Считаем цену только для входящего заказа: игнорируем свободный маршрут/навигатор и экран предзаказов
               public static boolean isIncomingOrderScreen(String t) {
                   if (t == null || t.isEmpty()) return false;
                   if (t.contains("Предзаказы") || t.contains("Обновили предзаказы")) return false;
