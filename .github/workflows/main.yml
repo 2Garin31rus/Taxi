@@ -27,7 +27,7 @@ jobs:
           set -e
           mkdir -p app/www app/native
 
-          printf '%s\n' '{"name":"taxi-income","version":"1.5.0","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
+          printf '%s\n' '{"name":"taxi-income","version":"1.5.1","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
           printf '%s\n' '{"appId":"app.taxi.income","appName":"Такси доход","webDir":"www"}' > app/capacitor.config.json
 
           cat <<'HTML_EOF' > app/www/index.html
@@ -75,7 +75,7 @@ jobs:
           var K="taxi2",S=null,tab=0,pend=-1,meta=null,lastScreenStatus="";
           try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
           S=S||{};
-          S.set=Object.assign({com:10,tax:4,cons:8,fuel:60,rent:0,wear:3,goal:5000,norm:700,low:550,maxidle:120,overlay:true,baseFare:120,perKm:18,perMin:5},S.set||{});
+          S.set=Object.assign({com:10,tax:4,cons:8,fuel:60,rent:0,wear:3,goal:5000,norm:700,low:550,maxidle:120,overlay:true,baseFare:120,perKm:22,perMin:8},S.set||{});
           S.o=Array.isArray(S.o)?S.o:[];
           S.ss=S.ss||null;
 
@@ -130,7 +130,6 @@ jobs:
           }
           function row(l,v,cl){return '<div class="r"><span>'+l+'</span><span class="'+(cl||"")+'">'+v+'</span></div>'}
 
-          // Компактная история заказов для оценки цены нового заказа без привязки к зонам
           function buildPriceHistory(){
             var items=[];
             S.o.forEach(function(o){
@@ -166,8 +165,8 @@ jobs:
             return JSON.stringify({
               on:!!s.overlay,
               baseFare:Number(s.baseFare)||120,
-              perKm:Number(s.perKm)||18,
-              perMin:Number(s.perMin)||5,
+              perKm:Number(s.perKm)||22,
+              perMin:Number(s.perMin)||8,
               orders:buildPriceHistory()
             });
           }
@@ -185,7 +184,7 @@ jobs:
             +'<button class="b s" onclick="ovToggle()">'+(S.set.overlay?'Скрывать плашку':'Постоянная плашка в Яндексе')+'</button>'
             +'<button class="b s" onclick="TX.openSettings()">Открыть специальные возможности</button>'
             +'<button class="b s" onclick="ovDump()">Показать, что видит служба на экране</button><div id="dp" style="margin-top:8px"></div>'
-            +'<div class="mu" style="margin-top:8px">Плашка постоянно висит поверх Яндекса и мгновенно показывает предполагаемую цену заказа по базе поездок и тарифам.</div></div>';
+            +'<div class="mu" style="margin-top:8px">Плашка постоянно висит поверх Яндекса и быстро показывает цену заказа по базе поездок, дистанции, минутам и тарифу.</div></div>';
           }
 
           function ovStatus(){
@@ -267,7 +266,6 @@ jobs:
             return h>0?'<div class="'+vd(n/h)+'" style="margin-top:6px;font-weight:600">≈ '+Math.round(n/h)+' ₽/час · норма '+S.set.norm+'</div>':'';
           }
 
-          // Сводка базы заказов для предсказания цены без привязки к зонам
           function vBase(){
             var h=buildPriceHistory();
             if(!h.length)return '<div class="c mu">База заказов пока пуста. Завершённые заказы с экрана Яндекса будут накапливаться здесь и повышать точность оценки цены нового заказа.</div>';
@@ -924,7 +922,6 @@ jobs:
           import org.json.JSONArray;
           import org.json.JSONObject;
 
-          // Постоянная плашка поверх Яндекса: в ожидании пустая/тихая, при заказе быстро выдаёт цену по базе заказов и тарифам.
           public class TaxiService extends AccessibilityService {
               private final Handler h = new Handler(Looper.getMainLooper());
               private boolean pending = false;
@@ -1049,21 +1046,17 @@ jobs:
                   }
 
                   double baseFare = c.optDouble("baseFare", 120);
-                  double perKm = c.optDouble("perKm", 18);
-                  double perMin = c.optDouble("perMin", 5);
+                  double perKm = c.optDouble("perKm", 22);
+                  double perMin = c.optDouble("perMin", 8);
 
-                  double est = predictFromHistory(c.optJSONArray("orders"), tariff, km, mins);
-                  if (!(est > 0)) {
-                      double useKm = km > 0 ? km : 4.0;
-                      double useMin = mins > 0 ? mins : 12.0;
-                      est = baseFare + useKm * perKm + useMin * perMin;
-                  }
-                  est += surge;
+                  double formulaEst = baseFare + (km > 0 ? km * perKm : 4.0 * perKm) + (mins > 0 ? mins * perMin : 12.0 * perMin);
+                  double histEst = predictFromHistory(c.optJSONArray("orders"), tariff, km, mins, formulaEst);
+                  double est = (histEst > 0 ? histEst : formulaEst) + surge;
 
-                  int approx = (int) Math.round(Math.max(50, est) / 10.0) * 10;
+                  int approx = (int) Math.round(Math.max(60, est) / 10.0) * 10;
                   StringBuilder sb = new StringBuilder();
                   sb.append("~").append(approx).append(" \u20bd");
-                  if (surge > 0) sb.append(" (+").append(surge).append(")");
+                  if (surge > 0) sb.append(" +").append(surge).append(" \u20bd");
                   if (km > 0) sb.append(" · ").append(formatKm(km)).append(" км");
                   if (mins > 0) sb.append(" · ").append(mins).append(" мин");
                   if (!tariff.isEmpty()) sb.append(" · ").append(tariff);
@@ -1078,8 +1071,8 @@ jobs:
                   return String.format(java.util.Locale.US, "%.1f", km);
               }
 
-              private double predictFromHistory(JSONArray orders, String tariff, double km, int mins) {
-                  if (orders == null || orders.length() == 0) return 0;
+              private double predictFromHistory(JSONArray orders, String tariff, double km, int mins, double fallback) {
+                  if (orders == null || orders.length() == 0) return fallback;
                   String tfLow = tariff == null ? "" : tariff.toLowerCase(new java.util.Locale("ru"));
                   double sumWeighted = 0;
                   double wTotal = 0;
@@ -1092,22 +1085,35 @@ jobs:
                       int oMin = o.optInt("min", 0);
                       String oTf = o.optString("tariff", "").toLowerCase(new java.util.Locale("ru"));
 
+                      double scaledSum = oSum;
+                      if (km > 0 && oKm > 0) {
+                          double ratioKm = km / oKm;
+                          if (ratioKm > 0.3 && ratioKm < 3.5) {
+                              scaledSum = oSum * (0.4 + 0.6 * ratioKm);
+                          }
+                      } else if (mins > 0 && oMin > 0) {
+                          double ratioMin = (double) mins / oMin;
+                          if (ratioMin > 0.3 && ratioMin < 3.5) {
+                              scaledSum = oSum * (0.4 + 0.6 * ratioMin);
+                          }
+                      }
+
                       double w = 1.0;
                       if (!tfLow.isEmpty() && !oTf.isEmpty()) {
-                          w *= tfLow.equals(oTf) ? 2.2 : 0.6;
+                          w *= tfLow.equals(oTf) ? 2.5 : 0.4;
                       }
                       if (km > 0 && oKm > 0) {
-                          double dKm = Math.abs(km - oKm);
-                          w *= 1.0 / (1.0 + dKm * 0.35);
+                          w *= 1.0 / (1.0 + Math.abs(km - oKm) * 0.45);
                       }
                       if (mins > 0 && oMin > 0) {
-                          double dMin = Math.abs(mins - oMin);
-                          w *= 1.0 / (1.0 + dMin * 0.08);
+                          w *= 1.0 / (1.0 + Math.abs(mins - oMin) * 0.1);
                       }
-                      sumWeighted += oSum * w;
+                      sumWeighted += scaledSum * w;
                       wTotal += w;
                   }
-                  return wTotal > 0 ? (sumWeighted / wTotal) : 0;
+                  if (!(wTotal > 0)) return fallback;
+                  double histAvg = sumWeighted / wTotal;
+                  return histAvg * 0.75 + fallback * 0.25;
               }
 
               private void queue(SharedPreferences sp, String text) {
@@ -1212,6 +1218,7 @@ jobs:
               }
 
               static final Pattern SURGE = Pattern.compile("\\+[\\s\\u00a0\\u202f]*(\\d{1,3}(?:[\\s\\u00a0\\u202f]\\d{3})*|\\d+)(?:[.,](\\d{1,2}))?[\\s\\u00a0\\u202f]*\u20bd?");
+              static final Pattern TRIP_DUR = Pattern.compile("Длительность(?:\\s+поездки)?[^\\d\\n]*?(\\d{1,3}):(\\d{2})(?::(\\d{2}))?", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
               static final Pattern KM_PAT = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*км");
               static final Pattern MIN_PAT = Pattern.compile("(\\d+)\\s*мин");
               static final Pattern TARIFF_PAT = Pattern.compile("(Комфорт\\+|Комфорт|Эконом|Бизнес|Премьер|Элит|Минивэн|Детский|Доставка|Курьер|Грузовой|Экспресс)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
@@ -1249,9 +1256,11 @@ jobs:
                   Matcher m = SURGE.matcher(norm);
                   int best = 0;
                   while (m.find()) {
-                      int start = Math.max(0, m.start() - 18);
-                      String ctx = norm.substring(start, m.start()).toLowerCase(new Locale("ru"));
-                      if (ctx.contains("приоритет") || ctx.contains("баланс") || ctx.contains("комисс")) continue;
+                      int start = Math.max(0, m.start() - 35);
+                      String ctx = norm.substring(start, m.end()).toLowerCase(new Locale("ru"));
+                      if (ctx.contains("балл") || ctx.contains("лояльност") || ctx.contains("приоритет") || ctx.contains("баланс") || ctx.contains("комисс")) continue;
+                      boolean hasRuble = m.group(0).contains("\u20bd") || ctx.contains("принять") || ctx.contains("коэф");
+                      if (!hasRuble) continue;
                       String s = m.group(1).replaceAll("[\\s\\u00a0\\u202f]", "");
                       try {
                           int v = (int) Math.round(Double.parseDouble(s.replace(',', '.')));
@@ -1261,7 +1270,6 @@ jobs:
                   return best;
               }
 
-              // На экране входящего заказа (82979.jpg) часто есть подача ("3 км · 8 мин") и дистанция поездки у "Б" ("14 км", "60 мин")
               public static double tripKm(String t) {
                   if (t == null) return 0;
                   Matcher m = KM_PAT.matcher(t);
@@ -1280,6 +1288,16 @@ jobs:
 
               public static int tripMin(String t) {
                   if (t == null) return 0;
+                  Matcher dur = TRIP_DUR.matcher(t);
+                  if (dur.find()) {
+                      try {
+                          int h = Integer.parseInt(dur.group(1));
+                          int mm = Integer.parseInt(dur.group(2));
+                          int ss = dur.group(3) != null ? Integer.parseInt(dur.group(3)) : 0;
+                          int total = dur.group(3) != null ? (h * 60 + mm + (ss >= 30 ? 1 : 0)) : (h + (mm >= 30 ? 1 : 0));
+                          if (total > 0 && total < 1440) return total;
+                      } catch (Exception ignored) {}
+                  }
                   Matcher m = MIN_PAT.matcher(t);
                   int first = 0, last = 0;
                   while (m.find()) {
@@ -1303,7 +1321,7 @@ jobs:
               public static boolean hasIncomingOrActiveOrder(String t, int surge, String tariff, double km, int mins) {
                   if (t == null) return false;
                   if (surge > 0 || km > 0 || mins > 0) return true;
-                  if (t.contains("Принять") || t.contains("Пропустить") || t.contains("На месте") || t.contains("Пассажир")) return true;
+                  if (t.contains("Принять") || t.contains("Пропустить") || t.contains("На месте") || t.contains("Пассажир") || t.contains("Ваш доход") || t.contains("Детали заказа")) return true;
                   return !tariff.isEmpty() && (t.contains("подача") || t.contains("Б"));
               }
 
