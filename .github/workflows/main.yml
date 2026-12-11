@@ -33,7 +33,7 @@ jobs:
           set -e
           mkdir -p app/www app/native
 
-          printf '%s\n' '{"name":"taxi-income","version":"1.5.4","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
+          printf '%s\n' '{"name":"taxi-income","version":"1.5.5","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
           printf '%s\n' '{"appId":"app.taxi.income","appName":"Такси доход","webDir":"www"}' > app/capacitor.config.json
 
           cat <<'HTML_EOF' > app/www/index.html
@@ -293,7 +293,8 @@ jobs:
             if(!silent)setUpdMsg("Проверяю релиз latest…");
             try{
               var headers={"Accept":"application/vnd.github+json"};
-              if(UPDATE_TOKEN && UPDATE_TOKEN.indexOf("__")!==0){
+              var hasToken=!!(UPDATE_TOKEN && UPDATE_TOKEN.indexOf("__")!==0);
+              if(hasToken){
                 headers["Authorization"]="Bearer "+UPDATE_TOKEN;
               }
               var resp=await fetch("https://api.github.com/repos/"+REPO_SLUG+"/releases/latest",{headers:headers,cache:"no-store"});
@@ -301,7 +302,8 @@ jobs:
               var rel=await resp.json();
               var assets=Array.isArray(rel.assets)?rel.assets:[];
               var apkAsset=assets.find(function(a){return a && a.name && /\.apk$/i.test(a.name)}) || assets[0];
-              var dlUrl=(apkAsset && (apkAsset.url || apkAsset.browser_download_url)) || ("https://github.com/"+REPO_SLUG+"/releases/latest/download/taxi.apk");
+              var dlUrl=(apkAsset && (hasToken ? (apkAsset.url || apkAsset.browser_download_url) : (apkAsset.browser_download_url || apkAsset.url)))
+                || ("https://github.com/"+REPO_SLUG+"/releases/latest/download/taxi.apk");
               var title=String(rel.name||rel.tag_name||"");
               var mBuild=title.match(/(\d+)/);
               var remoteBuild=mBuild?Number(mBuild[1]):0;
@@ -312,7 +314,7 @@ jobs:
               if(!TX)TX=resolveTaxiPlugin();
               if(!TX || typeof TX.downloadAndInstall!=="function")return;
               setUpdMsg("Скачиваю taxi.apk" + (remoteBuild ? " (build "+remoteBuild+")" : "") + "…");
-              var r2=await TX.downloadAndInstall({url:dlUrl,fileName:"taxi.apk",token:UPDATE_TOKEN||""});
+              var r2=await TX.downloadAndInstall({url:dlUrl,fileName:"taxi.apk",token:hasToken?UPDATE_TOKEN:""});
               setUpdMsg("Запущен установщик ("+(r2&&r2.bytes?Math.round(r2.bytes/1024)+" КБ":"готово")+")");
             }catch(err){
               if(!silent)setUpdMsg("Ошибка обновления: "+(err&&err.message||err));
@@ -934,7 +936,7 @@ jobs:
 
           python3 - <<'PY_EOF'
           import os
-          p = "www/index.html"
+          p = "app/www/index.html"
           s = open(p, encoding="utf-8").read()
           for k in ("REPO_SLUG", "BUILD_RUN", "IS_PRIVATE", "UPDATE_TOKEN", "UPDATE_MANIFEST_URL"):
               s = s.replace("__" + k + "__", os.environ.get(k, "").replace("\\", "\\\\").replace('"', '\\"'))
