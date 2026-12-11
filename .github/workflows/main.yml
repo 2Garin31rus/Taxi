@@ -33,7 +33,7 @@ jobs:
           set -e
           mkdir -p app/www app/native
 
-          printf '%s\n' '{"name":"taxi-income","version":"1.7.1","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
+          printf '%s\n' '{"name":"taxi-income","version":"1.7.3","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
           printf '%s\n' '{"appId":"app.taxi.income","appName":"Такси доход","webDir":"www"}' > app/capacitor.config.json
 
           cat <<'HTML_EOF' > app/www/index.html
@@ -107,7 +107,7 @@ jobs:
             if(!TX)TX=resolveTaxiPlugin();
             if(!TX || typeof TX.saveDb!=="function")return;
             try{
-              var payload=JSON.stringify({v:3,savedAt:Date.now(),set:S.set,o:S.o,ss:S.ss||null});
+              var payload=JSON.stringify({v:4,savedAt:Date.now(),set:S.set,o:S.o,ss:S.ss||null});
               TX.saveDb({json:payload});
             }catch(e){}
           }
@@ -342,7 +342,7 @@ jobs:
             +'<button class="b s" onclick="ovToggle()">'+(S.set.overlay?'Скрывать плашку':'Постоянная плашка в Яндексе')+'</button>'
             +'<button class="b s" onclick="TX.openSettings()">Открыть специальные возможности</button>'
             +'<button class="b s" onclick="ovDump()">Показать, что видит служба на экране</button><div id="dp" style="margin-top:8px"></div>'
-            +'<div class="mu" style="margin-top:8px">Виджет можно перетаскивать пальцем по экрану, расчёт принятого заказа сохраняется, а кнопка сворачивает плашку.</div></div>';
+            +'<div class="mu" style="margin-top:8px">Виджет перетаскивается пальцем, показывает итоговую цену без разбивки надбавок и сохраняет расчёт по принятому заказу.</div></div>';
           }
 
           function ovStatus(){
@@ -668,7 +668,7 @@ jobs:
             return '<div class="c big"><div class="mu">Чистыми сегодня</div><div class="n '+(d.net>=0?"ok":"bad")+'">'+f(d.net)+'</div>'
             +'<div class="pb"><i style="width:'+pc+'%"></i></div><div class="mu">'+(left>0?'До цели '+f(g)+' осталось '+f(left):'Цель '+f(g)+' выполнена 🎉')+rateLine()+'</div></div>'
             +'<div class="c"><div id="tm" class="mu" style="margin-bottom:6px"></div><button class="b s" style="margin:0" onclick="shift()">'+(S.ss?'Закончить смену':'Начать смену')+'</button></div>'
-            +'<div class="c"><h2>Живой экран Яндекса</h2><div id="sc" class="mu">'+(TX?(lastScreenStatus||"Плашка считает входящие заказы, сохраняет расчёт по принятому заказу и перетаскивается пальцем."):"Работает в APK через службу специальных возможностей.")+'</div>'
+            +'<div class="c"><h2>Живой экран Яндекса</h2><div id="sc" class="mu">'+(TX?(lastScreenStatus||"Плашка считает входящие заказы, следит за поездкой в пути и сохраняет расчёт."):"Работает в APK через службу специальных возможностей.")+'</div>'
             +(TX?'<button class="b s" onclick="importDumps(true)">Забрать завершённые с экрана</button>':'')+'</div>'
             +'<div class="c"><h2>Ручной ввод / запасной вариант</h2><div class="g"><label>Сумма, ₽<input id="s" type="number" step="any" inputmode="decimal"></label><label>Км<input id="k" type="number" step="any" inputmode="decimal"></label><label>Минут<input id="m" type="number" step="any" inputmode="decimal"></label></div>'
             +'<div class="g2" style="margin-top:8px"><label>Комиссия, ₽ (если не взял парсер)<input id="cm" type="number" step="any" inputmode="decimal"></label><label>Автоплатежи, ₽<input id="dd" type="number" step="any" inputmode="decimal"></label></div><div id="mt" class="mu" style="margin-top:8px"></div>'
@@ -752,7 +752,7 @@ jobs:
             +bkAll()+(rows?'<div class="c"><h2>По дням</h2>'+rows+'</div>':'<div class="c mu">История пока пуста</div>')
             +'<label class="b s" style="color:var(--tx);font-size:16px">⬆️ Импорт CSV (отчёт парка)<input type="file" accept=".csv,.txt" onchange="imp(this.files[0])"></label>'
             +'<button class="b s" onclick="exp()">⬇️ Выгрузить заказы в CSV</button>'
-            +'<button class="b s" onclick="expJson()">💾 Экспорт бэкапа (заказы + настройки)</button>'
+            +'<button class="b s" onclick="expJson()">💾 Скачать бэкап JSON (заказы + настройки)</button>'
             +'<label class="b s" style="color:var(--tx);font-size:16px">📂 Импорт бэкапа JSON<input type="file" accept=".json,application/json" onchange="impJson(this.files[0])"></label>'
             +'<div id="im" class="mu" style="margin-top:8px"></div>';
           }
@@ -769,12 +769,49 @@ jobs:
             try{navigator.clipboard.writeText(t).then(ok,function(){})}catch(x){}
           }
 
+          function copyJsonBackup(){
+            var ta=$("jbackup");
+            var st=$("jcopySt");
+            if(!ta)return;
+            var txt=ta.value||"";
+            if(!txt)return;
+            if(navigator.clipboard && navigator.clipboard.writeText){
+              navigator.clipboard.writeText(txt).then(function(){
+                if(st)st.textContent="Скопировано в буфер обмена ✅";
+              },function(){
+                ta.select();
+                try{document.execCommand("copy");if(st)st.textContent="Скопировано в буфер обмена ✅";}catch(e){}
+              });
+            } else {
+              ta.select();
+              try{document.execCommand("copy");if(st)st.textContent="Скопировано в буфер обмена ✅";}catch(e){}
+            }
+          }
+
           function expJson(){
-            var raw=JSON.stringify({v:3,exportedAt:Date.now(),set:S.set,o:S.o},null,2);
+            var raw=JSON.stringify({v:4,exportedAt:Date.now(),set:S.set,o:S.o},null,2);
             var e=$("im");
-            e.innerHTML='<textarea id="jbackup" rows="8"></textarea>';
-            $("jbackup").value=raw;
-            try{navigator.clipboard.writeText(raw).then(function(){e.insertAdjacentHTML("afterbegin","JSON-бэкап скопирован в буфер<br>")},function(){})}catch(x){}
+            var fname="taxi-backup-"+day(Date.now())+".json";
+            var downloaded=false;
+            try{
+              var blob=new Blob([raw],{type:"application/json;charset=utf-8"});
+              var url=URL.createObjectURL(blob);
+              var a=document.createElement("a");
+              a.href=url;
+              a.download=fname;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              setTimeout(function(){URL.revokeObjectURL(url)},1500);
+              downloaded=true;
+            }catch(dlErr){}
+            if(e){
+              e.innerHTML=(downloaded?'<div>Файл <b>'+esc(fname)+'</b> отправлен на скачивание.</div>':'<div>Прямое скачивание недоступно — воспользуйтесь кнопкой ниже.</div>')
+                +'<button type="button" class="b s" onclick="copyJsonBackup()">📋 Копировать JSON</button>'
+                +'<div id="jcopySt" class="mu" style="margin-top:6px"></div>'
+                +'<textarea id="jbackup" rows="6" readonly style="margin-top:6px"></textarea>';
+              $("jbackup").value=raw;
+            }
           }
 
           function impJson(file){
@@ -882,6 +919,22 @@ jobs:
             return out;
           }
 
+          function parseDurationToMinutes(rawText){
+            var du=rawText.match(/Длительность(?:\s+поездки)?[^\d\n]*?(\d{1,3}):(\d{2})(?::(\d{2}))?/i);
+            if(du){
+              var a=+du[1], b=+du[2], c=du[3]!=null ? +du[3] : null;
+              if(c!=null){
+                return a*60 + b + Math.round(c/60);
+              }
+              return Math.round(a + b/60);
+            }
+            var hm=rawText.match(/(\d+)\s*ч(?:ас(?:а|ов)?)?\s*(\d+)\s*мин/i);
+            if(hm)return (+hm[1])*60 + (+hm[2]);
+            var hOnly=rawText.match(/(\d+)\s*ч(?:ас(?:а|ов)?)\b/i);
+            if(hOnly && !/мин/i.test(hOnly[0]))return (+hOnly[1])*60;
+            return nm(rawText,/(\d+)\s*мин/i);
+          }
+
           function parseOrder(raw){
             var t=cleanNoiseText(raw);
             var kind=classifyScreen(t);
@@ -907,12 +960,7 @@ jobs:
             }
             o.km=nm(t,/Пробег[^\d\n]*?(\d+(?:[.,]\d+)?)/i);
             if(o.km==null && kind==="BREAKDOWN")o.km=nm(t,/(\d+(?:[.,]\d+)?)\s*км/i);
-            var du=t.match(/Длительность(?:\s+поездки)?[^\d\n]*?(\d{1,3}):(\d{2})(?::(\d{2}))?/i);
-            if(du){
-              o.min=du[3]!=null ? (+du[1])*60+(+du[2]) : Math.round((+du[1])+(+du[2])/60);
-            } else {
-              o.min=nm(t,/(\d+)\s*мин/i);
-            }
+            o.min=parseDurationToMinutes(t);
             var id=t.match(/Номер\s+заказа[^\d\n]*?(\d{5,})/i);
             if(id)o.id=id[1].trim();
             var tf=t.match(/(?:^|\n)\s*Тариф\s*\n+\s*([^\n]+)|Тариф[ \t]+([\p{L}][\p{L}+ ]*)|(Комфорт\+|Комфорт|Эконом|Бизнес|Премьер|Элит|Минивэн|Детский|Доставка|Курьер|Грузовой|Экспресс)/iu);
@@ -1352,6 +1400,9 @@ jobs:
               private boolean lastAppliedMin = false;
               private String activeAcceptedMsg = "";
               private long activeAcceptedAt = 0;
+              private double activePredMid = 0;
+              private String activeTariff = "";
+              private int activeHour = -1;
               private int ovX = 0;
               private int ovY = -1;
               private boolean posLoaded = false;
@@ -1360,10 +1411,12 @@ jobs:
                   final int low;
                   final int high;
                   final boolean range;
-                  EstimateResult(int low, int high, boolean range) {
+                  final int mid;
+                  EstimateResult(int low, int high, boolean range, int mid) {
                       this.low = low;
                       this.high = high;
                       this.range = range;
+                      this.mid = mid;
                   }
               }
 
@@ -1419,6 +1472,9 @@ jobs:
                       ovY = savedY >= 0 ? savedY : dp(76);
                       activeAcceptedMsg = sp.getString("accepted_msg", "");
                       activeAcceptedAt = sp.getLong("accepted_at", 0);
+                      activePredMid = sp.getFloat("active_pred_mid", 0f);
+                      activeTariff = sp.getString("active_tariff", "");
+                      activeHour = sp.getInt("active_hour", -1);
                   } catch (Throwable ignored) {
                       ovY = dp(76);
                   }
@@ -1432,13 +1488,87 @@ jobs:
                   }
               }
 
-              private void saveAcceptedMsg(String msg) {
+              private void saveAcceptedState(String msg, double predMid, String tariff, int hour) {
                   activeAcceptedMsg = msg == null ? "" : msg;
                   activeAcceptedAt = activeAcceptedMsg.isEmpty() ? 0 : System.currentTimeMillis();
+                  activePredMid = activeAcceptedMsg.isEmpty() ? 0 : predMid;
+                  activeTariff = activeAcceptedMsg.isEmpty() ? "" : (tariff == null ? "" : tariff);
+                  activeHour = activeAcceptedMsg.isEmpty() ? -1 : hour;
                   try {
                       SharedPreferences sp = getSharedPreferences("taxi", MODE_PRIVATE);
-                      sp.edit().putString("accepted_msg", activeAcceptedMsg).putLong("accepted_at", activeAcceptedAt).apply();
+                      sp.edit()
+                              .putString("accepted_msg", activeAcceptedMsg)
+                              .putLong("accepted_at", activeAcceptedAt)
+                              .putFloat("active_pred_mid", (float) activePredMid)
+                              .putString("active_tariff", activeTariff)
+                              .putInt("active_hour", activeHour)
+                              .apply();
                   } catch (Throwable ignored) {
+                  }
+              }
+
+              private void recordLiveTelemetry(SharedPreferences sp, double liveSum, String tariff, int hour) {
+                  if (!(liveSum >= 50)) return;
+                  try {
+                      String tfKey = (tariff != null && !tariff.isEmpty())
+                              ? tariff.toLowerCase(new Locale("ru"))
+                              : (!activeTariff.isEmpty() ? activeTariff.toLowerCase(new Locale("ru")) : "_all");
+                      int hr = hour >= 0 ? hour : (activeHour >= 0 ? activeHour : currentHour());
+                      double ratio = 1.0;
+                      if (activePredMid >= 60) {
+                          ratio = liveSum / activePredMid;
+                          ratio = Math.max(0.65, Math.min(1.65, ratio));
+                      }
+                      JSONArray arr = new JSONArray(sp.getString("live_bias", "[]"));
+                      JSONObject item = new JSONObject();
+                      item.put("ts", System.currentTimeMillis());
+                      item.put("tariff", tfKey);
+                      item.put("hour", hr);
+                      item.put("liveSum", Math.round(liveSum));
+                      item.put("ratio", ratio);
+                      arr.put(item);
+                      while (arr.length() > 120) arr.remove(0);
+                      sp.edit().putString("live_bias", arr.toString()).apply();
+                  } catch (Throwable ignored) {
+                  }
+              }
+
+              private double computeLiveBias(SharedPreferences sp, String tfLow, int curHour) {
+                  try {
+                      JSONArray arr = new JSONArray(sp.getString("live_bias", "[]"));
+                      if (arr.length() == 0) return 1.0;
+                      long now = System.currentTimeMillis();
+                      List<Double> ratios = new ArrayList<>();
+                      List<Double> weights = new ArrayList<>();
+                      for (int i = 0; i < arr.length(); i++) {
+                          JSONObject it = arr.optJSONObject(i);
+                          if (it == null) continue;
+                          long ageMin = Math.max(0L, (now - it.optLong("ts", now)) / 60000L);
+                          if (ageMin > 360) continue;
+                          double r = it.optDouble("ratio", 1.0);
+                          if (!(r >= 0.65 && r <= 1.65)) continue;
+                          String oTf = it.optString("tariff", "_all");
+                          int oHr = it.optInt("hour", curHour);
+                          double w = Math.exp(-ageMin / 120.0);
+                          if (!tfLow.isEmpty() && !"_all".equals(oTf)) {
+                              w *= tfLow.equals(oTf) ? 2.5 : 0.4;
+                          }
+                          int hd = Math.abs(curHour - oHr);
+                          hd = Math.min(hd, 24 - hd);
+                          if (hd <= 2) w *= 1.3;
+                          ratios.add(r);
+                          weights.add(w);
+                      }
+                      if (ratios.isEmpty()) return 1.0;
+                      double wSum = 0, vSum = 0;
+                      for (int i = 0; i < ratios.size(); i++) {
+                          vSum += ratios.get(i) * weights.get(i);
+                          wSum += weights.get(i);
+                      }
+                      if (wSum <= 0) return 1.0;
+                      return Math.max(0.75, Math.min(1.45, vSum / wSum));
+                  } catch (Throwable ignored) {
+                      return 1.0;
                   }
               }
 
@@ -1512,22 +1642,24 @@ jobs:
                       return;
                   }
 
+                  String tariff = Logic.tariff(text);
+                  int curHour = currentHour();
                   boolean isIncoming = Logic.isIncomingOrderScreen(text);
                   if (isIncoming) {
                       int surge = Logic.surge(text);
-                      String tariff = Logic.tariff(text);
                       double km = Logic.tripKm(text);
                       boolean minExplicit = Logic.hasExplicitTripMin(text);
                       int mins = Logic.tripMin(text);
                       if (mins <= 0 && km > 0) {
-                          mins = estimateMinutesFromKm(km, currentHour());
+                          mins = estimateMinutesFromKm(km, curHour);
                       }
 
                       double baseFare = c.optDouble("baseFare", 120);
                       double perKm = c.optDouble("perKm", 22);
                       double perMin = c.optDouble("perMin", 8);
+                      double liveBias = computeLiveBias(sp, tariff == null ? "" : tariff.toLowerCase(new Locale("ru")), curHour);
 
-                      EstimateResult est = computePriceEstimate(c.optJSONArray("orders"), tariff, km, mins, minExplicit, surge, baseFare, perKm, perMin);
+                      EstimateResult est = computePriceEstimate(c.optJSONArray("orders"), tariff, km, mins, minExplicit, surge, baseFare, perKm, perMin, liveBias);
 
                       StringBuilder sb = new StringBuilder();
                       if (est.range && est.high > est.low) {
@@ -1535,20 +1667,35 @@ jobs:
                       } else {
                           sb.append("~").append(est.low).append(" \u20bd");
                       }
-                      if (surge > 0) sb.append(" +").append(surge).append(" \u20bd");
                       if (km > 0) sb.append(" · ").append(formatKm(km)).append(" км");
                       if (mins > 0) sb.append(" · ").append(mins).append(" мин");
                       if (!tariff.isEmpty()) sb.append(" · ").append(tariff);
 
                       String msg = sb.toString();
-                      saveAcceptedMsg(msg);
+                      saveAcceptedState(msg, est.mid, tariff, curHour);
                       sp.edit().putString("last", msg).apply();
                       updateOv(msg);
                       return;
                   }
 
+                  double liveTripSum = Logic.liveTripPrice(text);
+                  if (liveTripSum >= 50) {
+                      recordLiveTelemetry(sp, liveTripSum, tariff, curHour);
+                      int liveRounded = (int) Math.round(liveTripSum / 10.0) * 10;
+                      String tfShow = !tariff.isEmpty() ? tariff : activeTariff;
+                      String liveMsg = "~" + liveRounded + " \u20bd · в пути" + (!tfShow.isEmpty() ? " · " + tfShow : "");
+                      saveAcceptedState(liveMsg, liveTripSum, tfShow, curHour);
+                      sp.edit().putString("last", liveMsg).apply();
+                      updateOv(liveMsg);
+                      return;
+                  }
+
                   if (text.contains("Ваш доход") || text.contains("Детали заказа") || text.contains("Расчёт стоимости") || text.contains("Расчет стоимости")) {
-                      saveAcceptedMsg("");
+                      double doneSum = Logic.completedPrice(text);
+                      if (doneSum >= 50) {
+                          recordLiveTelemetry(sp, doneSum, tariff, curHour);
+                      }
+                      saveAcceptedState("", 0, "", -1);
                       updateOv("");
                       return;
                   }
@@ -1566,20 +1713,20 @@ jobs:
 
               private int estimateMinutesFromKm(double km, int hour) {
                   double avgSpeedKmh = (hour >= 7 && hour <= 10) || (hour >= 17 && hour <= 20)
-                          ? 19.0
-                          : (hour >= 0 && hour < 6 ? 34.0 : 25.0);
+                          ? 18.0
+                          : (hour >= 0 && hour < 6 ? 34.0 : 24.0);
                   return Math.max(4, (int) Math.round((km / avgSpeedKmh) * 60.0));
               }
 
               private double computeFormulaFare(double baseFare, double perKm, double perMin, double km, int mins) {
                   double effKm = km > 0 ? km : 4.0;
                   double effMin = mins > 0 ? mins : 12.0;
-                  double paceRatio = (km > 0 && mins > 0) ? (mins / km) : 2.5;
-                  double trafficMult = paceRatio > 3.2 ? 1.12 : (paceRatio > 2.4 ? 1.05 : 1.0);
+                  double paceRatio = (km > 0 && mins > 0) ? (mins / km) : 2.6;
+                  double trafficMult = paceRatio > 3.0 ? 1.14 : (paceRatio > 2.3 ? 1.06 : 1.0);
                   return (baseFare + effKm * perKm + effMin * perMin) * trafficMult;
               }
 
-              private EstimateResult computePriceEstimate(JSONArray orders, String tariff, double km, int mins, boolean minExplicit, int surge, double baseFare, double perKm, double perMin) {
+              private EstimateResult computePriceEstimate(JSONArray orders, String tariff, double km, int mins, boolean minExplicit, int surge, double baseFare, double perKm, double perMin, double liveBias) {
                   double formulaFare = computeFormulaFare(baseFare, perKm, perMin, km, mins);
                   String tfLow = tariff == null ? "" : tariff.toLowerCase(new Locale("ru"));
                   int curHour = currentHour();
@@ -1604,7 +1751,7 @@ jobs:
                               double rKm = km / oKm;
                               if (rKm >= 0.25 && rKm <= 4.0) {
                                   double timeBlend = (mins > 0 && oMin > 0) ? (mins / (double) oMin) : rKm;
-                                  double factor = 0.55 * rKm + 0.45 * Math.max(0.25, Math.min(4.0, timeBlend));
+                                  double factor = 0.50 * rKm + 0.50 * Math.max(0.25, Math.min(4.0, timeBlend));
                                   scaled = oSum * factor;
                               } else {
                                   continue;
@@ -1622,13 +1769,13 @@ jobs:
                               double baseForHist = computeFormulaFare(baseFare, perKm, perMin, oKm, oMin);
                               if (baseForHist >= 60) {
                                   double ratio = oSum / baseForHist;
-                                  if (ratio >= 0.55 && ratio <= 1.75) tariffRatios.add(ratio);
+                                  if (ratio >= 0.55 && ratio <= 1.85) tariffRatios.add(ratio);
                               }
                           }
 
                           double w = 1.0;
                           if (!tfLow.isEmpty() && !oTf.isEmpty()) {
-                              w *= tfLow.equals(oTf) ? 3.0 : 0.35;
+                              w *= tfLow.equals(oTf) ? 3.2 : 0.3;
                           }
                           if (km > 0 && oKm > 0) {
                               w *= 1.0 / (1.0 + Math.abs(km - oKm) * 0.35);
@@ -1638,7 +1785,7 @@ jobs:
                           }
                           int hDiff = Math.abs(curHour - oHour);
                           hDiff = Math.min(hDiff, 24 - hDiff);
-                          if (hDiff <= 3) w *= 1.2;
+                          if (hDiff <= 3) w *= 1.25;
 
                           candidates.add(scaled);
                           weights.add(w);
@@ -1649,7 +1796,7 @@ jobs:
                   if (tariffRatios.size() >= 2) {
                       Collections.sort(tariffRatios);
                       bias = tariffRatios.get(tariffRatios.size() / 2);
-                      bias = Math.max(0.7, Math.min(1.45, bias));
+                      bias = Math.max(0.7, Math.min(1.55, bias));
                   }
 
                   double calibratedFormula = formulaFare * bias;
@@ -1669,25 +1816,25 @@ jobs:
                       }
                       if (wSum > 0) {
                           double histCore = vSum / wSum;
-                          double trust = Math.min(0.82, 0.25 + candidates.size() * 0.06);
+                          double trust = Math.min(0.84, 0.25 + candidates.size() * 0.06);
                           finalCore = histCore * trust + calibratedFormula * (1.0 - trust);
                       }
                   }
 
-                  double baseTotal = Math.max(60.0, finalCore) + Math.max(0, surge);
-                  int center = (int) Math.round(baseTotal / 10.0) * 10;
+                  double totalFare = (Math.max(60.0, finalCore) + Math.max(0, surge)) * liveBias;
+                  int center = (int) Math.round(totalFare / 10.0) * 10;
 
                   boolean heavyOrUncertain = (mins >= 32) || (!minExplicit && km >= 10) || (candidates.size() < 3 && km >= 12);
                   if (!heavyOrUncertain) {
-                      return new EstimateResult(center, center, false);
+                      return new EstimateResult(center, center, false, totalFare);
                   }
 
                   double spreadRatio = !minExplicit ? 0.14 : (mins >= 45 ? 0.11 : 0.08);
-                  int low = (int) Math.round((baseTotal * (1.0 - spreadRatio)) / 10.0) * 10;
-                  int high = (int) Math.round((baseTotal * (1.0 + spreadRatio)) / 10.0) * 10;
+                  int low = (int) Math.round((totalFare * (1.0 - spreadRatio)) / 10.0) * 10;
+                  int high = (int) Math.round((totalFare * (1.0 + spreadRatio)) / 10.0) * 10;
                   low = Math.max(60, low);
                   high = Math.max(low + 20, high);
-                  return new EstimateResult(low, high, true);
+                  return new EstimateResult(low, high, true, totalFare);
               }
 
               private String formatKm(double km) {
@@ -1895,6 +2042,7 @@ jobs:
               static final Pattern KM_PAT = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*км");
               static final Pattern MIN_PAT = Pattern.compile("(\\d+)\\s*мин");
               static final Pattern TARIFF_PAT = Pattern.compile("(Комфорт\\+|Комфорт|Эконом|Бизнес|Премьер|Элит|Минивэн|Детский|Доставка|Курьер|Грузовой|Экспресс)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+              static final Pattern LIVE_PRICE = Pattern.compile("(?:Стоимость\\s+поездки(?:\\s+с\\s+учетом\\s+пробок)?|Итого|Ваш\\s+доход)[^\\d\\n]*?(\\d[\\d \\u00a0\\u202f]*(?:[.,]\\d{1,2})?)\\s*\u20bd?", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
               static final String[] ORDER_MARK = {"Ваш доход", "Расчёт стоимости", "Расчет стоимости", "Номер заказа", "Пробег", "Длительность поездки", "Оплата от пассажира", "Детали заказа"};
 
               static void flush(StringBuilder sb, List<Item> row) {
@@ -1947,6 +2095,37 @@ jobs:
                   return best;
               }
 
+              private static double parseAmount(String raw) {
+                  if (raw == null) return 0;
+                  String clean = raw.replaceAll("[\\s\\u00a0\\u202f]", "").replace(',', '.');
+                  try {
+                      double v = Double.parseDouble(clean);
+                      return (v >= 50 && v < 200000) ? v : 0;
+                  } catch (Exception ignored) {
+                      return 0;
+                  }
+              }
+
+              public static double liveTripPrice(String t) {
+                  if (t == null || t.isEmpty()) return 0;
+                  if (!t.contains("В пути") && !t.contains("Стоимость поездки") && !t.contains("Завершить")) return 0;
+                  Matcher m = LIVE_PRICE.matcher(t);
+                  if (m.find()) {
+                      return parseAmount(m.group(1));
+                  }
+                  return 0;
+              }
+
+              public static double completedPrice(String t) {
+                  if (t == null || t.isEmpty()) return 0;
+                  Matcher m = LIVE_PRICE.matcher(t);
+                  while (m.find()) {
+                      double v = parseAmount(m.group(1));
+                      if (v >= 50) return v;
+                  }
+                  return 0;
+              }
+
               public static double tripKm(String t) {
                   if (t == null) return 0;
                   String[] lines = t.split("\\r?\\n");
@@ -1987,10 +2166,11 @@ jobs:
                   Matcher dur = TRIP_DUR.matcher(t);
                   if (dur.find()) {
                       try {
-                          int h = Integer.parseInt(dur.group(1));
-                          int mm = Integer.parseInt(dur.group(2));
-                          int ss = dur.group(3) != null ? Integer.parseInt(dur.group(3)) : 0;
-                          int total = dur.group(3) != null ? (h * 60 + mm + (ss >= 30 ? 1 : 0)) : (h + (mm >= 30 ? 1 : 0));
+                          int a = Integer.parseInt(dur.group(1));
+                          int b = Integer.parseInt(dur.group(2));
+                          int total = dur.group(3) != null
+                                  ? (a * 60 + b + (int) Math.round(Integer.parseInt(dur.group(3)) / 60.0))
+                                  : (int) Math.round(a + b / 60.0);
                           if (total > 0 && total < 1440) return total;
                       } catch (Exception ignored) {}
                   }
