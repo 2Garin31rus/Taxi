@@ -27,7 +27,7 @@ jobs:
           set -e
           mkdir -p app/www app/native
 
-          printf '%s\n' '{"name":"taxi-income","version":"1.5.1","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
+          printf '%s\n' '{"name":"taxi-income","version":"1.5.2","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/cli":"8.6.3","@capacitor/core":"8.6.3","tesseract.js":"5.1.1","@tesseract.js-data/rus":"1.0.0"}}' > app/package.json
           printf '%s\n' '{"appId":"app.taxi.income","appName":"Такси доход","webDir":"www"}' > app/capacitor.config.json
 
           cat <<'HTML_EOF' > app/www/index.html
@@ -184,7 +184,7 @@ jobs:
             +'<button class="b s" onclick="ovToggle()">'+(S.set.overlay?'Скрывать плашку':'Постоянная плашка в Яндексе')+'</button>'
             +'<button class="b s" onclick="TX.openSettings()">Открыть специальные возможности</button>'
             +'<button class="b s" onclick="ovDump()">Показать, что видит служба на экране</button><div id="dp" style="margin-top:8px"></div>'
-            +'<div class="mu" style="margin-top:8px">Плашка постоянно висит поверх Яндекса и быстро показывает цену заказа по базе поездок, дистанции, минутам и тарифу.</div></div>';
+            +'<div class="mu" style="margin-top:8px">Виджет реагирует на входящие заказы, не срабатывает на навигатор и предзаказы, а на самой плашке есть кнопка сворачивания.</div></div>';
           }
 
           function ovStatus(){
@@ -468,7 +468,7 @@ jobs:
             return '<div class="c big"><div class="mu">Чистыми сегодня</div><div class="n '+(d.net>=0?"ok":"bad")+'">'+f(d.net)+'</div>'
             +'<div class="pb"><i style="width:'+pc+'%"></i></div><div class="mu">'+(left>0?'До цели '+f(g)+' осталось '+f(left):'Цель '+f(g)+' выполнена 🎉')+rateLine()+'</div></div>'
             +'<div class="c"><div id="tm" class="mu" style="margin-bottom:6px"></div><button class="b s" style="margin:0" onclick="shift()">'+(S.ss?'Закончить смену':'Начать смену')+'</button></div>'
-            +'<div class="c"><h2>Живой экран Яндекса</h2><div id="sc" class="mu">'+(TX?(lastScreenStatus||"Постоянная плашка показывает цену заказа по базе поездок и тарифам."):"Работает в APK через службу специальных возможностей.")+'</div>'
+            +'<div class="c"><h2>Живой экран Яндекса</h2><div id="sc" class="mu">'+(TX?(lastScreenStatus||"Плашка считает только входящие заказы, игнорирует навигатор и предзаказы."):"Работает в APK через службу специальных возможностей.")+'</div>'
             +(TX?'<button class="b s" onclick="importDumps(true)">Забрать завершённые с экрана</button>':'')+'</div>'
             +'<div class="c"><h2>Ручной ввод / запасной вариант</h2><div class="g"><label>Сумма, ₽<input id="s" type="number" step="any" inputmode="decimal"></label><label>Км<input id="k" type="number" step="any" inputmode="decimal"></label><label>Минут<input id="m" type="number" step="any" inputmode="decimal"></label></div>'
             +'<div class="g2" style="margin-top:8px"><label>Комиссия, ₽ (если не взял парсер)<input id="cm" type="number" step="any" inputmode="decimal"></label><label>Автоплатежи, ₽<input id="dd" type="number" step="any" inputmode="decimal"></label></div><div id="mt" class="mu" style="margin-top:8px"></div>'
@@ -811,7 +811,7 @@ jobs:
           sf = r + "values/strings.xml"
           st = open(sf, encoding="utf-8").read()
           if "taxi_service_desc" not in st:
-              st = st.replace("</resources>", '    <string name="taxi_service_desc">Показывает цену заказа поверх Яндекса по базе поездок и тарифам. Данные остаются на телефоне.</string>\n</resources>')
+              st = st.replace("</resources>", '    <string name="taxi_service_desc">Показывает цену входящего заказа поверх Яндекса по базе поездок и тарифам. Данные остаются на телефоне.</string>\n</resources>')
               open(sf, "w", encoding="utf-8").write(st)
 
           mf = a + "src/main/AndroidManifest.xml"
@@ -913,9 +913,11 @@ jobs:
           import android.os.Handler;
           import android.os.Looper;
           import android.view.Gravity;
+          import android.view.View;
           import android.view.WindowManager;
           import android.view.accessibility.AccessibilityEvent;
           import android.view.accessibility.AccessibilityNodeInfo;
+          import android.widget.LinearLayout;
           import android.widget.TextView;
           import java.util.ArrayList;
           import java.util.List;
@@ -925,12 +927,16 @@ jobs:
           public class TaxiService extends AccessibilityService {
               private final Handler h = new Handler(Looper.getMainLooper());
               private boolean pending = false;
+              private boolean minimized = false;
               private WindowManager wm;
-              private TextView ov;
+              private LinearLayout ovContainer;
+              private TextView ovLabel;
+              private TextView ovBtn;
               private String lastText = "";
               private String lastQ = "";
               private String lastPk = "";
-              private String lastOvText = "";
+              private String lastAppliedText = "";
+              private boolean lastAppliedMin = false;
 
               private final Runnable scan = new Runnable() {
                   @Override
@@ -982,7 +988,7 @@ jobs:
                           removeOv();
                           return;
                       }
-                      if (ov == null) showOv("");
+                      if (ovContainer == null) updateOv("");
                   } catch (Throwable ignored) {
                   }
               }
@@ -1034,16 +1040,16 @@ jobs:
                       return;
                   }
 
+                  boolean isIncoming = Logic.isIncomingOrderScreen(text);
+                  if (!isIncoming) {
+                      updateOv("");
+                      return;
+                  }
+
                   int surge = Logic.surge(text);
                   String tariff = Logic.tariff(text);
                   double km = Logic.tripKm(text);
                   int mins = Logic.tripMin(text);
-                  boolean hasOrder = Logic.hasIncomingOrActiveOrder(text, surge, tariff, km, mins);
-
-                  if (!hasOrder) {
-                      showOv("");
-                      return;
-                  }
 
                   double baseFare = c.optDouble("baseFare", 120);
                   double perKm = c.optDouble("perKm", 22);
@@ -1063,7 +1069,7 @@ jobs:
 
                   String msg = sb.toString();
                   sp.edit().putString("last", msg).apply();
-                  showOv(msg);
+                  updateOv(msg);
               }
 
               private String formatKm(double km) {
@@ -1140,55 +1146,100 @@ jobs:
                   return (int) (v * getResources().getDisplayMetrics().density);
               }
 
-              private void showOv(String text) {
-                  if (ov != null && text.equals(lastOvText)) return;
-                  lastOvText = text;
+              private void ensureOvViews() {
                   if (wm == null) wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-                  if (ov == null) {
-                      ov = new TextView(this);
-                      ov.setTextSize(15);
-                      ov.setTypeface(Typeface.DEFAULT_BOLD);
-                      ov.setGravity(Gravity.CENTER);
-                      ov.setPadding(dp(14), dp(6), dp(14), dp(6));
-                      WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                              WindowManager.LayoutParams.WRAP_CONTENT,
-                              WindowManager.LayoutParams.WRAP_CONTENT,
-                              WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                              WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-                              PixelFormat.TRANSLUCENT);
-                      lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-                      lp.y = dp(76);
-                      wm.addView(ov, lp);
-                  }
+                  if (ovContainer != null) return;
+
+                  ovContainer = new LinearLayout(this);
+                  ovContainer.setOrientation(LinearLayout.HORIZONTAL);
+                  ovContainer.setGravity(Gravity.CENTER_VERTICAL);
+                  ovContainer.setPadding(dp(12), dp(6), dp(8), dp(6));
+
+                  ovLabel = new TextView(this);
+                  ovLabel.setTextSize(15);
+                  ovLabel.setTypeface(Typeface.DEFAULT_BOLD);
+                  ovLabel.setGravity(Gravity.CENTER_VERTICAL);
+                  ovLabel.setPadding(0, 0, dp(8), 0);
+
+                  ovBtn = new TextView(this);
+                  ovBtn.setTextSize(15);
+                  ovBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                  ovBtn.setGravity(Gravity.CENTER);
+                  ovBtn.setMinWidth(dp(26));
+                  ovBtn.setMinHeight(dp(24));
+                  ovBtn.setPadding(dp(6), 0, dp(6), 0);
+                  ovBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          minimized = !minimized;
+                          lastAppliedMin = !minimized;
+                          applyOvStyle(lastAppliedText);
+                      }
+                  });
+
+                  ovContainer.addView(ovLabel);
+                  ovContainer.addView(ovBtn);
+
+                  WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                          WindowManager.LayoutParams.WRAP_CONTENT,
+                          WindowManager.LayoutParams.WRAP_CONTENT,
+                          WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                          WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                          PixelFormat.TRANSLUCENT);
+                  lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                  lp.y = dp(76);
+                  wm.addView(ovContainer, lp);
+              }
+
+              private void applyOvStyle(String text) {
+                  ensureOvViews();
                   GradientDrawable g = new GradientDrawable();
+                  g.setCornerRadius(dp(12));
+                  if (minimized) {
+                      ovLabel.setVisibility(View.GONE);
+                      g.setColor(Color.argb(175, 34, 34, 32));
+                      g.setStroke(dp(1), Color.argb(210, 242, 194, 48));
+                      ovContainer.setBackground(g);
+                      ovBtn.setTextColor(Color.rgb(242, 194, 48));
+                      ovBtn.setText(text.isEmpty() ? "□" : "□ " + text.split(" · ")[0]);
+                      return;
+                  }
+                  ovLabel.setVisibility(View.VISIBLE);
                   if (text.isEmpty()) {
-                      ov.setMinWidth(dp(120));
-                      ov.setMinHeight(dp(26));
                       g.setColor(Color.argb(135, 34, 34, 32));
                       g.setStroke(dp(1), Color.argb(190, 242, 194, 48));
-                      g.setCornerRadius(dp(12));
-                      ov.setBackground(g);
-                      ov.setTextColor(Color.argb(180, 242, 194, 48));
-                      ov.setText("—");
+                      ovContainer.setBackground(g);
+                      ovLabel.setTextColor(Color.argb(180, 242, 194, 48));
+                      ovLabel.setText("—");
+                      ovBtn.setTextColor(Color.argb(190, 242, 194, 48));
+                      ovBtn.setText("−");
                   } else {
-                      ov.setMinWidth(0);
-                      ov.setMinHeight(0);
                       g.setColor(Color.rgb(242, 194, 48));
-                      g.setCornerRadius(dp(12));
-                      ov.setBackground(g);
-                      ov.setTextColor(Color.BLACK);
-                      ov.setText(text);
+                      ovContainer.setBackground(g);
+                      ovLabel.setTextColor(Color.BLACK);
+                      ovLabel.setText(text);
+                      ovBtn.setTextColor(Color.BLACK);
+                      ovBtn.setText("−");
                   }
               }
 
+              private void updateOv(String text) {
+                  if (ovContainer != null && text.equals(lastAppliedText) && minimized == lastAppliedMin) return;
+                  lastAppliedText = text;
+                  lastAppliedMin = minimized;
+                  applyOvStyle(text);
+              }
+
               private void removeOv() {
-                  lastOvText = "";
-                  if (ov != null) {
+                  lastAppliedText = "";
+                  if (ovContainer != null) {
                       try {
-                          wm.removeView(ov);
+                          wm.removeView(ovContainer);
                       } catch (Exception ignored) {
                       }
-                      ov = null;
+                      ovContainer = null;
+                      ovLabel = null;
+                      ovBtn = null;
                   }
               }
 
@@ -1318,11 +1369,13 @@ jobs:
                   return m.find() ? m.group(1) : "";
               }
 
-              public static boolean hasIncomingOrActiveOrder(String t, int surge, String tariff, double km, int mins) {
-                  if (t == null) return false;
-                  if (surge > 0 || km > 0 || mins > 0) return true;
-                  if (t.contains("Принять") || t.contains("Пропустить") || t.contains("На месте") || t.contains("Пассажир") || t.contains("Ваш доход") || t.contains("Детали заказа")) return true;
-                  return !tariff.isEmpty() && (t.contains("подача") || t.contains("Б"));
+              // Считаем цену только для входящего заказа: игнорируем свободный маршрут/навигатор и экран предзаказов
+              public static boolean isIncomingOrderScreen(String t) {
+                  if (t == null || t.isEmpty()) return false;
+                  if (t.contains("Предзаказы") || t.contains("Обновили предзаказы")) return false;
+                  if (t.contains("Поехали") || t.contains("Сбросить") || t.contains("Варианты маршрута")) return false;
+                  if (t.contains("На месте") || t.contains("В пути") || t.contains("Завершить") || t.contains("Ваш доход") || t.contains("Детали заказа")) return false;
+                  return t.contains("Принять") || t.contains("Пропустить") || t.contains("подача");
               }
 
               public static boolean isOrderScreen(String t) {
